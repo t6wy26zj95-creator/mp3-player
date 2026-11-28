@@ -208,9 +208,9 @@ final class ArtistInfo {
             if p["next"] == nil || page.count < 100 { break }
         }
         var seen = Set<String>(), out: [CatAlbum] = []
-        for a in all where (a["record_type"] as? String) == "album" || (a["record_type"] as? String) == "ep" {
+        for a in all where (a["record_type"] as? String) != "single" {   // albums, EPs and compilations (web fetchAlbums: singles would bury them)
             let title = a["title"] as? String ?? "", date = a["release_date"] as? String ?? ""
-            if !seen.insert(AppModel.sn(title) + "|" + date).inserted { continue }
+            if !seen.insert(AppModel.sn(title) + "|" + date + "|" + (a["record_type"] as? String ?? "")).inserted { continue }
             out.append(CatAlbum(id: a["id"] as? Int ?? 0, title: title, year: String(date.prefix(4)), date: date,
                                 cover: (a["cover_medium"] as? String) ?? (a["cover_big"] as? String)))
         }

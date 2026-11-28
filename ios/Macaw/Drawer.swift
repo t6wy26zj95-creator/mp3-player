@@ -821,15 +821,12 @@ struct AlbumPage: View {
             if let a = model.album(named: name) {
                 let entries = R.albumEntries(name)
                 let own = entries.compactMap(\.track)
-                let list = R.editions(name), view = R.edView(name)
-                // web albumHead: an album with editions shows the year of the one shown (Mixed: the original)
-                let ed = list.map { view ?? $0[0] }
-                let year = (ed.map(\.year).flatMap { Int($0) }) ?? (own.compactMap { Int($0.year) }.max() ?? 0)
+                // web albumHead: the newest year among your songs' files
+                let year = own.compactMap { Int($0.year) }.max() ?? 0
                 let sub = [ListHeader.who(own), year > 0 ? "\(year)" : "", ListHeader.count(own.count)].filter { !$0.isEmpty }.joined(separator: " · ")
                 ListHeader(title: a.name, sub: sub, coverPath: a.coverPath, coverData: model.tileCovers[model.coverKey(a.name)], icon: ListHeader.note, enabled: !own.isEmpty) {
                     if !own.isEmpty { player.playAll(own, name: a.name) }
                 }
-                if let list, list.count > 1 { EditionSwitch(name: name, list: list, view: view) }
                 EntryRows(entries: entries, context: own, name: a.name, cover: .path(a.coverPath, model.tileCovers[model.coverKey(a.name)]),
                           ask: AskCtx(artist: Artists.main(a.artist), album: a.name), albumName: name)
             } else {
@@ -886,38 +883,6 @@ struct RemoteCover: View {
 struct AskCtx { var artist: String; var album: String }
 
 enum RowCover { case path(String?, String?), url(String?) }
-
-/// Mixed · Original · Deluxe Edition… under an album's name (web .ed-sw).
-struct EditionSwitch: View {
-    var name: String
-    var list: [Edition]
-    var view: Edition?
-    var body: some View {
-        let R = Releases.shared
-        let items = [("mix", "Mixed")] + list.enumerated().map { ("\($0.element.id)", R.edLabel($0.element, $0.offset, list)) }
-        let on = view.map { "\($0.id)" } ?? "mix"
-        ScrollViewReader { sv in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(items, id: \.0) { item in
-                        let id = item.0, label = item.1
-                        Button { if id != on { withAnimation(Theme.easeN) { R.pickEdition(name, id) } } } label: {
-                            Text(label).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                                .foregroundStyle(id == on ? Color(white: 0.07) : Color.w(0.75))
-                                .padding(.horizontal, 12).padding(.vertical, 6)
-                                .background(Capsule().fill(id == on ? Color.w(0.88) : Color.w(0.06)))
-                                .overlay(Capsule().strokeBorder(id == on ? Color.clear : Color.w(0.14), lineWidth: 1))
-                        }
-                        .buttonStyle(PopStyle())
-                        .id(id)
-                    }
-                }
-                .padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 8)
-            }
-            .onAppear { sv.scrollTo(on, anchor: .leading) }
-        }
-    }
-}
 
 /// An album page's rows: your songs (they play), the ones you don't have in grey with a + (opens your bot's chat with the
 /// song typed in), disc / edition headings, and "Show N more from other editions" (web renderPlaylist).

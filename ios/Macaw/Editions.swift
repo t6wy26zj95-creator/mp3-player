@@ -54,7 +54,7 @@ enum Editions {
     }
     /// "Live", "Demo", "Rough mix"…: a different recording of a song.
     static func verOf(_ s: String) -> String {
-        guard let r = s.range(of: #"\b(live|demo|rough(?: mix| vocal)?|instrumental|acoustic|remix|alternate|session)\b"#, options: [.regularExpression, .caseInsensitive]) else { return "" }
+        guard let r = s.range(of: #"\b(live|demo|rough(?: mix| vocal)?|instrumental|acoustic|remix|alternate|session|outtake|out-take|rehearsal|guide vox)\b"#, options: [.regularExpression, .caseInsensitive]) else { return "" }
         let w = s[r].lowercased()
         return w.prefix(1).uppercased() + w.dropFirst()
     }
@@ -78,43 +78,14 @@ enum Editions {
         return norm(Artists.main(a))
     }
 
-    // MARK: one album for all its editions (web albumGroups)
+    // MARK: albums exactly as downloaded (web albumGroups)
 
-    /// Gives each song the album it's shown under: the editions of an album by the same artist share one name, the plain
-    /// edition's if you have it, else the name without "(Deluxe Edition)". The file's own album stays in `ed`.
+    /// A song's album is exactly what its file (or your server) calls it: "Faith" and "Faith (Deluxe Edition)" are two
+    /// albums, a song from a Greatest Hits is in Greatest Hits. Nothing moves songs between albums. `ed` keeps the same name.
     static func group(_ list: [Track], order: [String]) -> [Track] {
-        var eds: [String: (n: Int, by: [String: Int])] = [:], edOrder: [String] = []
-        for t in list {
-            let e = t.ed.isEmpty ? t.album : t.ed
-            if eds[e] == nil { eds[e] = (0, [:]); edOrder.append(e) }
-            eds[e]!.n += 1; eds[e]!.by[artistKey(t), default: 0] += 1
-        }
-        var groups: [String: [(e: String, n: Int, artists: [String])]] = [:], gOrder: [String] = []
-        for e in edOrder {
-            let x = eds[e]!
-            let a = x.by.sorted { $0.value > $1.value || ($0.value == $1.value && $0.key < $1.key) }.first?.key ?? ""
-            let sig = e.isEmpty ? "" : edKey(e)
-            let g = !sig.isEmpty && !a.isEmpty ? sig + "|" + a : "\u{2}" + e
-            if groups[g] == nil { groups[g] = []; gOrder.append(g) }
-            groups[g]!.append((e, x.n, Array(x.by.keys)))
-        }
-        var of: [String: String] = [:]
-        for g in gOrder {
-            let members = groups[g]!
-            var name = members[0].e
-            if members.count > 1 {
-                let by: ((e: String, n: Int, artists: [String]), (e: String, n: Int, artists: [String])) -> Bool = { p, q in p.n != q.n ? p.n > q.n : p.e < q.e }
-                let plain = members.filter { edClean($0.e) == $0.e.trimmingCharacters(in: .whitespaces) }.sorted(by: by).first
-                let kept = plain == nil ? members.first { order.contains($0.e) } : nil
-                name = plain?.e ?? (kept.map { edClean($0.e) } ?? edClean(members.sorted(by: by)[0].e))
-            }
-            for m in members { for a in m.artists { of[m.e + "\u{1}" + a] = name } }
-        }
-        return list.map { t in
+        list.map { t in
             var t = t
-            let e = t.ed.isEmpty ? t.album : t.ed
-            t.ed = e
-            t.album = of[e + "\u{1}" + artistKey(t)] ?? e
+            if t.ed.isEmpty { t.ed = t.album } else { t.album = t.ed }
             return t
         }
     }
@@ -251,9 +222,9 @@ final class Releases {
                 if p["next"] == nil || page.count < 100 { break }
             }
             var seen = Set<String>(), out: [ArtistInfo.CatAlbum] = []
-            for a in all where (a["record_type"] as? String) == "album" || (a["record_type"] as? String) == "ep" {
+            for a in all {                                                 // albums, EPs, compilations and singles: a song is in the album it was downloaded from, whichever kind
                 let title = a["title"] as? String ?? "", date = a["release_date"] as? String ?? ""
-                if !seen.insert(AppModel.sn(title) + "|" + date).inserted { continue }
+                if !seen.insert(AppModel.sn(title) + "|" + date + "|" + (a["record_type"] as? String ?? "")).inserted { continue }
                 out.append(.init(id: a["id"] as? Int ?? 0, title: title, year: String(date.prefix(4)), date: date,
                                  cover: (a["cover_medium"] as? String) ?? (a["cover_big"] as? String)))
             }
@@ -387,10 +358,7 @@ final class Releases {
         if l.duration > 0 && x.dur > 0 { return abs(l.duration - x.dur) <= 2 }
         return AppModel.sn(Editions.amp(l.ed)) == AppModel.sn(Editions.amp(edTitle))
     }
-    private func pinFor(_ name: String?) -> ((RelTrack) -> String?)? {
-        guard let name else { return nil }
-        return { self.pins[name + "|" + Editions.songKey($0.title)] }
-    }
+    private func pinFor(_ name: String?) -> ((RelTrack) -> String?)? { nil }   // (old edition pins: no longer used, as in the web player)
     private func matchRows(_ rows: [RelTrack], _ local: [Track], strict: Bool, edTitle: String, pin: ((RelTrack) -> String?)?) -> (got: [Track?], used: Set<String>) {
         var used = Set<String>(), got = [Track?](repeating: nil, count: rows.count)
         func pass(_ fn: (Track, RelTrack) -> Bool) {
@@ -456,42 +424,6 @@ final class Releases {
         }
         return l + (ed.year.isEmpty ? "" : " · " + ed.year)
     }
-    /// Mixed: the original edition in its order, then what only the other editions have (web mixedEntries).
-    private func mixedEntries(_ name: String, _ list: [Edition]) -> [AlbumEntry] {
-        let mine = songs(name)
-        let home = Dictionary(mine.map { ($0.path, edHome($0, list)) }, uniquingKeysWith: { a, _ in a })
-        let local = mine.enumerated().sorted { a, b in
-            let ha = home[a.element.path]! < 0 ? 99 : home[a.element.path]!, hb = home[b.element.path]! < 0 ? 99 : home[b.element.path]!
-            return ha != hb ? ha < hb : a.offset < b.offset
-        }.map(\.element)
-        var rows: [(x: RelTrack, ed: Edition?, j: Int)] = [], keys = Set<String>(), ids = Set<String>()
-        for (j, ed) in list.enumerated() {
-            for x in ed.tracks {
-                let k = Editions.songKey(x.title), i = x.isrc.uppercased()
-                if j > 0 && (keys.contains(k) || (!i.isEmpty && ids.contains(i))) { continue }
-                keys.insert(k); if !i.isEmpty { ids.insert(i) }
-                rows.append((x, j > 0 ? ed : nil, j))
-            }
-        }
-        let (got, used) = matchRows(rows.map(\.x), local, strict: false, edTitle: "", pin: pinFor(name))
-        let open = edOpen.contains(name)
-        var out: [AlbumEntry] = [], hidden = 0
-        for (i, r) in rows.enumerated() {
-            let t = got[i], x = r.x
-            guard let ed = r.ed else { out.append(AlbumEntry(id: "m\(i)", track: t, title: t?.title ?? x.title, want: x.title, num: x.num, disc: x.disc)); continue }
-            if t == nil && !open { hidden += 1; continue }
-            out.append(AlbumEntry(id: "m\(i)", track: t, title: t?.title ?? x.title, want: x.title, num: 0, disc: 50 + r.j, head: "From " + edLabel(ed, r.j, list)))
-        }
-        if hidden > 0 || open {
-            let n = rows.indices.filter { rows[$0].ed != nil && got[$0] == nil }.count
-            if n > 0 { out.append(AlbumEntry(id: "more", track: nil, title: "", disc: 96, more: open ? -1 : hidden)) }
-        }
-        for t in local where !used.contains(t.path) {
-            out.append(AlbumEntry(id: "f" + t.path, track: t, title: t.title, num: t.num, disc: keys.contains(Editions.songKey(t.title)) ? 97 : 99))
-        }
-        let rank: (AlbumEntry) -> Int = { $0.disc >= 96 ? $0.disc : 0 }
-        return out.enumerated().sorted { rank($0.element) != rank($1.element) ? rank($0.element) < rank($1.element) : $0.offset < $1.offset }.map(\.element)
-    }
     /// An album you have, before its editions are known; or a release opened from an artist page (web catEntries).
     func catEntries(_ cat: CatRef?, own: String?, list: [RelTrack]?) -> [AlbumEntry] {
         let mineName = own ?? cat.flatMap { ownedAlbum($0.id) }
@@ -505,53 +437,9 @@ final class Releases {
         return out
     }
 
-    func edView(_ name: String) -> Edition? {
-        guard let list = eds[name]?.list, let p = edPick[name], p != "mix" else { return nil }
-        return list.first { "\($0.id)" == p }
-    }
-    func pickEdition(_ name: String, _ id: String) {
-        if id == "mix" { edPick[name] = nil } else { edPick[name] = id }
-        var o: [String: Any] = [:]
-        for (k, v) in edPick { o[k] = Int(v).map { $0 as Any } ?? v }
-        if let d = try? JSONSerialization.data(withJSONObject: o), let s = String(data: d, encoding: .utf8) { Store.shared["edPick"] = s }
-        Haptics.light()
-    }
     func toggleOpen(_ name: String) {
         if edOpen.contains(name) { edOpen.remove(name) } else { edOpen.insert(name) }
         Haptics.light()
-    }
-
-    /// The editions of an album you have (web loadEditions): the release your songs matched and the other releases with the
-    /// same title, earliest first, the same tracklist only once, 6 at most.
-    private func loadEditions(_ name: String, _ rid: Int) {
-        if let e = eds[name], e.rid == rid { return }
-        guard edLoading.insert(name + "|\(rid)").inserted else { return }
-        Task {
-            eds[name] = (rid: rid, list: nil)
-            let artist = topArtist(songs(name))
-            let cat = artist.isEmpty ? nil : await catalog(artist)
-            let me = cat?.albums.first { $0.id == rid }
-            let sig = Editions.albumSig(me?.title ?? name), live = Editions.isLive(me?.title ?? name)
-            var list0 = cat?.albums.filter { $0.id == rid || (Editions.albumSig($0.title) == sig && Editions.isLive($0.title) == live) } ?? []
-            if !list0.contains(where: { $0.id == rid }) { list0.insert(.init(id: rid, title: name, year: "", date: "", cover: nil), at: 0) }
-            let plain: (ArtistInfo.CatAlbum) -> Int = { Editions.edClean($0.title) == $0.title.trimmingCharacters(in: .whitespaces) ? 0 : 1 }
-            list0 = list0.enumerated().sorted { a, b in
-                let ya = a.element.year.isEmpty ? "9999" : a.element.year, yb = b.element.year.isEmpty ? "9999" : b.element.year
-                if ya != yb { return ya < yb }
-                if plain(a.element) != plain(b.element) { return plain(a.element) < plain(b.element) }
-                let da = a.element.date.isEmpty ? "9999" : a.element.date, db = b.element.date.isEmpty ? "9999" : b.element.date
-                return da != db ? da < db : a.offset < b.offset
-            }.map(\.element)
-            if list0.count > 6 { let r = list0.first { $0.id == rid }; list0 = Array(list0.prefix(6)); if let r, !list0.contains(r) { list0[5] = r } }
-            var list: [Edition] = [], seen = Set<String>()
-            for a in list0 {
-                guard let l = await trackList(a.id) else { continue }
-                let k = l.map { "\($0.disc):\(AppModel.sn($0.title))" }.joined(separator: "|")
-                if !seen.insert(k).inserted { continue }
-                list.append(Edition(id: a.id, title: a.title, year: a.year, date: a.date, tracks: l))
-            }
-            eds[name] = list.isEmpty ? nil : (rid: rid, list: Optional(list))          // none found: not asked again this session
-        }
     }
 
     /// Last.fm's tracklist for an album no release was found for (web fetchAlbumMeta).
@@ -574,9 +462,8 @@ final class Releases {
     /// What one of your albums' pages lists (web albumEntries).
     func albumEntries(_ name: String) -> [AlbumEntry] {
         let rid = relOf(name)
-        if let rid, rid != 0 { loadEditions(name, rid) }
-        if let list = eds[name]?.list { return edView(name).map { editionEntries(name, $0) } ?? mixedEntries(name, list) }
         if let rid, rid != 0, let l = relTracks[rid] { return catEntries(nil, own: name, list: l) }
+        if let rid, rid != 0 { Task { _ = await trackList(rid) } }        // the tracklist isn't saved, only which release it is
         let local = songs(name)
         let plain = { local.map { AlbumEntry(id: "p" + $0.path, track: $0, title: $0.title, num: $0.num, disc: max(1, $0.disc)) } }
         if rid == 0 { askMeta(name) }
