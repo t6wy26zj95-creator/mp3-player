@@ -908,9 +908,6 @@ button.set-row:active{background:rgba(255,255,255,.08)}
 .set-radio.busy .set-ck{animation:ckBusy 1.1s ease-in-out infinite alternate}
 @keyframes ckBusy{from{opacity:.35}to{opacity:1}}
 /* hidden albums, listed inside their row's card */
-.mb-bar{display:block;height:3px;margin-top:7px;border-radius:2px;background:rgba(255,255,255,.14);overflow:hidden}
-.mb-bar[hidden]{display:none}
-.mb-bar i{display:block;height:100%;width:var(--p,0%);background:rgba(255,255,255,.75);border-radius:inherit;transition:width .4s ease}
 .hidden-list{max-height:216px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:2px 14px 8px}
 .hidden-list::-webkit-scrollbar{display:none}
 .hidden-row{display:flex;align-items:center;gap:12px;padding:6px 0;cursor:pointer}
@@ -1161,12 +1158,7 @@ html:not(.desk-float) .floating-customizer:not(.active){visibility:hidden;transi
       <div class="set-row"><span class="set-l">Cover Flow<small>Albums in one row that you flip through, instead of the grid</small></span><button class="switch" id="flow-switch" role="switch" aria-checked="false" aria-label="Cover Flow"><i></i></button></div>
       <button class="set-row" id="hidden-toggle" aria-expanded="false" aria-controls="hidden-list"><span class="set-l">Hidden albums</span><span class="set-v" id="hidden-count">None</span><svg class="set-chev" viewBox="0 0 24 24"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button>
       <div class="hidden-list" id="hidden-list" style="display:none"></div>
-      <div class="set-row" id="mb-row"><span class="set-l">Album sorting<small id="mb-sub">Waiting for your library…</small><span class="mb-bar" id="mb-bar" hidden><i></i></span></span><span class="set-v" id="mb-val"></span></div>
       <div class="set-row" id="tg-link-row" style="display:none"><span class="set-l">Telegram<small id="tg-link-sub">Songs you send the bot download into the app</small></span><button class="set-pill" id="tg-link-btn">Link</button></div>
-      <div class="set-row" id="search-row" style="display:none"><span class="set-l">Song search<small id="search-sub">Checking…</small></span><button class="set-pill" id="search-btn" hidden>Log in</button></div>
-      <form class="set-row" id="search-form" hidden><input class="set-in" id="search-in" autocomplete="off"><button class="set-pill" id="search-go" type="submit">Next</button></form>
-      <div class="set-row" id="search-qr" hidden><div class="qr-box" id="search-qr-box"></div><span class="set-l"><small>On your phone: Telegram › Settings › Devices › Link Desktop Device, and scan this. It changes every half a minute, that's normal</small></span></div>
-      <div class="set-row" id="search-alt" hidden><button class="set-pill" id="search-alt-btn" type="button"></button></div>
     </div>
     <div class="set-h">Sound effect</div>
     <div class="set-group" id="retro-sw" role="radiogroup" aria-label="Sound effect">
@@ -1212,7 +1204,7 @@ const TG = (() => { const w = window.Telegram && window.Telegram.WebApp; return 
 const tgAt = v => { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } };
 /* Bot library: inside Telegram the songs are the ones you sent the bot, listed and streamed by your server.
    In the browser / home-screen app nothing changes: songs come from the phone's file picker. */
-const APP_VERSION = "v0.25";
+const APP_VERSION = "v0.26";
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("set-ver");if(!v)return;v.textContent="MacawP3 "+APP_VERSION+" · web";
   // inside the native iPhone app (its hidden web player): 3 taps on this line switch back to the native player
   if(window.MACAW_APP&&window.MACAW_APP.native&&window.webkit&&window.webkit.messageHandlers.macaw){v.setAttribute("role","button");let n=0,t=0,x=0,y=0;v.addEventListener("pointerdown",e=>{x=e.clientX;y=e.clientY;});v.addEventListener("pointerup",e=>{if(Math.abs(e.clientX-x)>12||Math.abs(e.clientY-y)>12)return;const now=Date.now();n=now-t<600?n+1:1;t=now;if(n>=3){n=0;try{window.webkit.messageHandlers.macaw.postMessage({cmd:"native"});}catch(e){}}});}});                                        // shown while loading: tells which copy of the player is running
@@ -1283,12 +1275,11 @@ const PERF = (() => {
 const LASTFM_API_KEY = "dbe9aea2d4e59436f4b2015d1f0e027a";
 const albumMeta = {};
 let tracks = [], queue = [], curId = null, uid = 0;
-/* ---------- ONE ALBUM, MANY EDITIONS ----------
-   A song keeps the album its file (or your server) names: its edition, kept in t._ed. Everywhere else the player uses
-   t.album, which is the album as a whole: editions of the same album by the same artist ("Kiss Me Kiss Me Kiss Me" and
-   its "(Deluxe Edition)", "Static & Silence" and "Static And Silence") share one name, so they are one tile in Library
-   and one album page. A song MusicBrainz knows goes to its real album instead, whatever its file says (see ALBUMS
-   (MUSICBRAINZ) further down). Every song is made with trk(), which sets this up. */
+/* ---------- ALBUMS: EXACTLY AS DOWNLOADED ----------
+   A song's album is exactly what its file (or your server) calls it, kept in t._ed: "Faith" and "Faith (Deluxe Edition)"
+   are two albums, a song you got from a Greatest Hits is in Greatest Hits, with its file's cover. Nothing moves songs
+   between albums. The album page then puts each song in its place in that album's tracklist on Deezer (see RELEASES).
+   Every song is made with trk(); t.album reads t._ed. */
 function trk(o) {
   let ed = o.album; delete o.album;
   Object.defineProperty(o, "_ed", { get() { return ed; }, set(v) { ed = v; ALB.dirty = true; }, enumerable: false, configurable: true });
@@ -1305,35 +1296,9 @@ function albumOf(t) {
   return albGroups().byT.get(t) || t._ed;
 }
 const albumArtistKey = t => norm(mainArtist(t.albumArtist || t.artist));
-function albumGroups() {
+function albumGroups() {                                            // an album is exactly what the song's file (or your server) calls it
   ALB.dirty = false; ALB.arr = tracks; ALB.n = tracks.length; ALB.of = new Map(); ALB.members = new Map(); ALB.byT = new Map();
-  const eds = new Map(), effOf = new Map();                          // edition -> { n: songs, by: artist -> songs }
-  for (const t of tracks) {
-    const h = mbHomeOf(t), e = h ? h.n : t._ed;   // MusicBrainz knows its album: that one (see ALBUMS (MUSICBRAINZ))
-    effOf.set(t, e);
-    let x = eds.get(e); if (!x) eds.set(e, x = { n: 0, by: new Map() });
-    const a = albumArtistKey(t); x.n++; x.by.set(a, (x.by.get(a) || 0) + 1);
-  }
-  const groups = new Map();
-  for (const [e, x] of eds) {
-    const a = [...x.by].sort((p, q) => q[1] - p[1])[0][0], sig = e === "Unknown Album" ? "" : edKey(e);
-    const g = sig && a ? sig + "|" + a : "\u0002" + e;
-    if (!groups.has(g)) groups.set(g, []);
-    groups.get(g).push({ e, n: x.n, artists: [...x.by.keys()] });
-  }
-  let order = []; try { order = albumOrder; } catch (e) {}
-  for (const list of groups.values()) {
-    let name = list[0].e;
-    if (list.length > 1) {                                           // the plain edition's name if you have it, else the name without "(Deluxe Edition)"
-      const by = (p, q) => q.n - p.n || p.e.localeCompare(q.e);
-      const plain = list.filter(m => edClean(m.e) === m.e.trim()).sort(by)[0];
-      const kept = list.find(m => order.includes(m.e) && !plain);
-      name = plain ? plain.e : kept ? edClean(kept.e) : edClean(list.slice().sort(by)[0].e);
-    }
-    ALB.members.set(name, list.map(m => m.e));
-    for (const m of list) for (const a of m.artists) ALB.of.set(m.e + "\u0001" + a, name);
-  }
-  for (const [t, e] of effOf) ALB.byT.set(t, ALB.of.get(e + "\u0001" + albumArtistKey(t)) || ALB.of.get(e) || e);
+  for (const t of tracks) { ALB.byT.set(t, t._ed); ALB.members.set(t._ed, [t._ed]); }
 }
 const editionsOf = name => albGroups().members.get(name) || [name];   // the editions (as your files name them) in one album
 let currentAlbum = "All Tracks";
@@ -1720,7 +1685,6 @@ function fetchAlbumMeta(artist, album) {
 }
 
 /* --- find the track's real album when the file's tag is a playlist/collection --- */
-let mbChain = Promise.resolve();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const cleanTitle = s => s.replace(/\s*[\(\[].*?[\)\]]/g, "").replace(/\s-\s.*$/, "").trim();
 /* the lead artist: cut only at clear featuring markers ("feat.", "ft.", "featuring", "with" in brackets) and list separators (";", " / "),
@@ -1790,9 +1754,9 @@ function dzCatalog(name) {
         all = all.concat(p.data || []); if (!p.next || (p.data || []).length < 100) break;
       }
       const seen = new Set(), albums = [];
-      all.filter(a => a.record_type === "album" || a.record_type === "ep").forEach(a => {
-        const k2 = sn(a.title) + "|" + a.release_date; if (seen.has(k2)) return; seen.add(k2);   // only exact re-listings are merged
-        albums.push({ id: a.id, title: a.title, year: (a.release_date || "").slice(0, 4), date: a.release_date || "", cover: a.cover_medium || a.cover_big || null });
+      all.forEach(a => {                                            // albums, EPs, compilations and singles: a song is in the album it was downloaded from, whichever kind
+        const k2 = sn(a.title) + "|" + a.release_date + "|" + a.record_type; if (seen.has(k2)) return; seen.add(k2);   // only exact re-listings are merged
+        albums.push({ id: a.id, title: a.title, year: (a.release_date || "").slice(0, 4), date: a.release_date || "", cover: a.cover_medium || a.cover_big || null, rt: a.record_type || "album" });
       });
       albums.sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
       return { id: hit.id, albums };
@@ -1873,7 +1837,7 @@ const resolving = () => tracks.some(t => albumRelease[t.album] === undefined);
 const relPrev = {};
 const unrel = n => { if (albumRelease[n]) relPrev[n] = albumRelease[n]; delete albumRelease[n]; };
 const relOf = n => albumRelease[n] !== undefined ? albumRelease[n] : relPrev[n];
-function scheduleResolve() { clearTimeout(relTimer); relTimer = setTimeout(runResolve, 1200); mbScanSoon(); }
+function scheduleResolve() { clearTimeout(relTimer); relTimer = setTimeout(runResolve, 1200); }
 async function runResolve() {
   if (relBusy) { scheduleResolve(); return; } relBusy = true;
   let again = false;
@@ -1947,6 +1911,7 @@ function matchRows(rows, local, strict, edTitle) {                   // -> { got
   pass((l, x) => l.isrc && x.isrc && l.isrc.toUpperCase() === x.isrc.toUpperCase());
   pass((l, x) => sn(l.title) === sn(x.title) && ok(l, x) && !(l.isrc && x.isrc));
   pass((l, x) => songKey(l.title) === songKey(x.title) && vtag(l.title) === vtag(x.title) && ok(l, x) && !(l.isrc && x.isrc));
+  if (!strict) pass((l, x) => songKey(l.title) === songKey(x.title) && vtag(l.title) === vtag(x.title));   // your album, as downloaded: the same song name is that row, even at another length
   return { got, used };
 }
 const verOf = s => { const m = String(s).match(/\b(live|demo|rough(?: mix| vocal)?|instrumental|acoustic|remix|alternate|session|outtake|out-take|rehearsal|guide vox)\b/i); return m ? m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() : ""; };
@@ -1963,261 +1928,15 @@ function albumCover(name) {
   if (tileCovers[coverKey(name)]) return tileCovers[coverKey(name)];
   const pl = plOf(name); if (pl) { const t = plTracks(pl).find(t => artOf(t)); return t ? artOf(t) : null; }
   if (currentCat && name === currentCat.key) return currentCat.cover;
-  const mc = mbCover(name); if (mc) return mc;                       // the album's own cover (see ALBUM COVERS), never a song file's
   const t = tracks.find(t => t.album === name && t.art); if (t) return t.art;
   return (albumMeta[name] && albumMeta[name].cover) || null;
 }
 
-/* ---------- ALBUMS (MUSICBRAINZ) ----------
-   One album is the album as MusicBrainz knows it (a "release group"): Faith is Faith, whichever edition, remaster or
-   country your copy came from. Its page lists the album's FIRST release, in its order (Faith 1981: 8 songs, grey + rows
-   for the ones you don't have). Songs you have from its other editions (deluxe outtakes, live recordings, a cassette
-   bonus) come below under "Bonus tracks". No grey rows for those, and no edition switch.
-   Each song is looked up once (by its ID code, ISRC, else artist + title + length) to find the recording it is, and
-   where that recording first came out. Its album ("home") is:
-     1. the earliest studio album whose first release has it ("Primary" -> Faith, even though it was a single first);
-     2. else a live album / soundtrack whose first release has it;
-     3. else an EP whose first release has it (the EP is its album);
-     4. else a single it first came out on -> the artist's "Singles & B-sides" ("Charlotte Sometimes");
-     5. else the album it was a bonus on (a deluxe-only outtake -> Faith, under Bonus tracks).
-   Compilations never count, so a song from a Greatest Hits lands in its own album, and a live version from 2025 is a
-   different recording from the 1981 one, with its own album. A song MusicBrainz doesn't know keeps the album its file
-   names, like before. The answers are kept on the device (mbHome, mbAlb, mbRG). */
-const MBW = "https://musicbrainz.org/ws/2";
-const SB = "Singles & B-sides";
-const mbLoad = k => { try { return JSON.parse(store.get(k) || "{}") || {}; } catch (e) { return {}; } };
-var MB = { home: mbLoad("mbHome"), alb: mbLoad("mbAlb"), rg: mbLoad("mbRG"), busy: false, t: 0, wait: {}, albP: {} };
-const mbSave = k => { try { localStorage.setItem(k, JSON.stringify(MB[{ mbHome: "home", mbAlb: "alb", mbRG: "rg" }[k]])); } catch (e) {} };
-const mbKey = t => t.isrc ? "i:" + String(t.isrc).toUpperCase() : "t:" + [norm(mainArtist(t.artist)), String(t.title).toLowerCase().trim(), t.dur ? Math.round(t.dur / 10) : ""].join("|");   // the length too: two "Other Voices (Live)" can be two concerts
-const MBV = 3;                                                        // the rules' version: answers from older rules are worked out again
-function mbHomeOf(t) { if (!MB) return null; const h = MB.home[mbKey(t)]; return h && h.g && h.v === MBV ? h : null; }
-const yr = d => String(d || "").slice(0, 4);
-const luc = s => String(s).replace(/([+\-!(){}\[\]^"~*?:\\\/]|&&|\|\|)/g, "\\$1");
-const mbErr = r => { const bad = !r || (r.error && /exceed|rate|unavailable|busy|HTTP 5|no answer|blocked|offline/i.test(r.error)); if (bad && MB) MB.err = r ? String(r.error).slice(0, 60) : "no answer"; return bad; };   // no answer / "slow down": try again later. Any other error: that one song isn't found, the rest go on
-async function mbRGs(aid) {                                          // the artist's release groups: id -> [first date, type, extra types, title]
-  const c = MB.rg[aid]; if (c && Date.now() - c.at < 30 * 864e5) return c.m;
-  const m = {};
-  for (let o = 0; o < 800; o += 100) {
-    const r = await mbFetch(`${MBW}/release-group?artist=${aid}&limit=100&offset=${o}&fmt=json`); if (mbErr(r)) return null;
-    (r["release-groups"] || []).forEach(g => { m[g.id] = [g["first-release-date"] || "", g["primary-type"] || "", (g["secondary-types"] || []).join(","), g.title]; });
-    if (o + 100 >= (r["release-group-count"] || 0)) break;
-  }
-  MB.rg[aid] = { at: Date.now(), m }; mbSave("mbRG");
-  return m;
-}
-/* The recordings this song could be. Same title (the plain song, or the same kind of version: live stays live), length
-   within a few seconds, the artist matching. The best one, plus (for a plain studio song) the other MusicBrainz entries
-   of the same recording, which it often lists twice. */
-function mbPick(t, recs, loose) {
-  const art = norm(mainArtist(t.artist)), base = songKey(cleanTitle(t.title) || t.title), myV = vtag(t.title), myC = verOf(t.title);
-  const whole = norm(t.title);                                     // "Good Sister - Bad Sister" is the whole name, not "Good Sister" in a "Bad Sister" version
-  const sameT = x => { const k = songKey(cleanTitle(x) || x); return k === base || norm(x) === whole || (loose && k.length >= 8 && base.endsWith(k)); };   // loose: "Music From The Film Soundtrack Carnage Visors" = "Carnage Visors"
-  const words = new Set(myV.split(" ").filter(w => w.length > 1));
-  const cands = [];
-  for (const r of recs || []) {
-    const ac = (r["artist-credit"] || []).map(a => norm(a.name || (a.artist && a.artist.name) || "")).join("");
-    if (!ac || !(ac.includes(art) || art.includes(ac))) continue;
-    const tts = [r.title, ...(r.releases || []).flatMap(x => (x.media || []).flatMap(m => (m.track || m.tracks || []).map(k => k.title)))].filter(Boolean);
-    const full = tts.join(" ") + " " + (r.disambiguation || "");
-    if (!(r.releases || []).length || !tts.some(sameT)) continue;       // a recording on no release can't have an album
-    const wh = tts.some(x => norm(x) === whole && whole.length > base.length), v = wh ? "" : myV;
-    const dis = String(r.disambiguation || "").replace(VT_SKIP, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();   // "album original mix" says nothing
-    const rv = [wh && norm(r.title) === whole ? "" : vtag(r.title), dis].filter(Boolean).join(" ");   // only the recording's own name and note: one of its 150 releases calling it "Lullaby (remix)" doesn't make it a remix
-    if (!!v !== !!rv) continue;                                  // the plain song vs a live / demo / outtake: never the same
-    if (myC && verOf(full) && verOf(full) !== myC) continue;          // live vs demo
-    const diff = t.dur && r.length ? Math.abs(t.dur - r.length / 1000) : 0;
-    if (diff > (v || loose ? 4 : 8) || (loose && !diff && !(t.dur && r.length))) continue;   // a loose title needs the length to agree
-    const hit = [...words].filter(w => rv.includes(w)).length;       // "somewhere summer 81" on the 1981 recording, not the 2025 one
-    cands.push({ r, s: 100 - diff * 3 + hit * 25 + (r.score || 0) / 20, hit, diff });
-  }
-  if (!cands.length) return [];
-  cands.sort((a, b) => b.s - a.s);
-  const best = cands[0];
-  if (myV && cands.length > 1 && (!best.hit || cands[1].s > best.s - 10)) return [];   // several live recordings and nothing tells them apart: don't guess
-  return myV ? [best.r] : cands.filter(c => c.hit >= best.hit && Math.abs(c.diff - best.diff) <= 3).map(c => c.r);
-}
-function mbHomeFrom(recs, rgm, artistName, live) {
-  const by = new Map();
-  for (const r of recs) for (const x of r.releases || []) {
-    const st = x.status || "Official"; if (st !== "Official" || !x.date) continue;
-    const g = x["release-group"] || {}; if (!g.id) continue;
-    if (rgm && !rgm[g.id]) continue;                                  // only the artist's own records: not a various-artists concert or an 80s compilation it's on
-    if (!live && /Live/i.test((rgm && rgm[g.id] ? rgm[g.id][2] : (g["secondary-types"] || []).join(",")))) continue;   // a studio song never lives in a live album
-    const info = (rgm && rgm[g.id]) || ["", g["primary-type"] || "", (g["secondary-types"] || []).join(","), g.title];
-    let e = by.get(g.id); if (!e) by.set(g.id, e = { g: g.id, n: info[3] || g.title, first: info[0], pt: info[1] || g["primary-type"] || "", st: info[2], mine: "9999", rels: [], recs: new Set() });
-    if (x.date < e.mine) e.mine = x.date;
-    e.recs.add(r.id);
-    e.rels.push([x.id, x.date, x["track-count"] || (x.media || []).reduce((n, m) => n + (m["track-count"] || 0), 0) || 99]);
-  }
-  const L = [...by.values()].map(e => {
-    const comp = /Compilation|DJ-mix|Mixtape|Remix/i.test(e.st), first = e.first || e.mine;
-    return { ...e, first, orig: yr(e.mine) === yr(first), studio: e.pt === "Album" && !e.st, albumish: e.pt === "Album" && !comp, ep: e.pt === "EP" && !comp, single: e.pt === "Single" && !comp };
-  }).sort((a, b) => a.first.localeCompare(b.first));
-  const h = L.find(e => e.studio && e.orig) || L.find(e => e.albumish && e.orig) || L.find(e => e.ep && e.orig)
-    || L.find(e => e.single && e.orig) || L.find(e => e.studio || e.albumish) || null;
-  if (!h) return null;
-  const out = { g: h.g, n: h.single ? SB + " · " + artistName : h.n, y: +yr(h.first) || 0, r: [...h.recs], at: Date.now(), v: MBV };
-  if (h.single) { out.sb = 1; out.sn = h.n; }
-  else out.rel = h.rels.filter(x => yr(x[1]) === yr(h.first)).sort((a, b) => a[1].localeCompare(b[1]) || a[2] - b[2]).slice(0, 3);   // its first releases (where its tracklist comes from)
-  return out;
-}
-async function mbSong(t) {                                           // -> its home, { x: 1 } (not found), or null (no answer: try later)
-  const artist = mainArtist(t.artist); if (!artist || artist === "Unknown Artist") return { x: 1, at: Date.now(), v: MBV };
-  let recs = [];
-  if (t.isrc) {
-    const r = await mbFetch(`${MBW}/recording?query=${enc("isrc:" + luc(t.isrc))}&limit=25&fmt=json`); if (mbErr(r)) return null;   // a search answer carries each release's album (the /isrc lookup can't)
-    recs = mbPick({ ...t, dur: 0 }, r.recordings || []);                // the ID code is the recording: only the artist and title are checked
-  }
-  const fa = cleanTitle(String(t._ed || t.album || "")).trim();
-  if (!recs.length && fa && !/^unknown album$/i.test(fa)) {             // the file's album narrows 220 "Just Like Heaven"s to the 3 on Kiss Me (a search lists equal matches in any order)
-    const q = `recording:"${luc(cleanTitle(t.title) || t.title)}" AND artist:"${luc(artist)}" AND release:"${luc(fa)}"`;
-    const r = await mbFetch(`${MBW}/recording?query=${enc(q)}&limit=100&fmt=json`); if (mbErr(r)) return null;
-    recs = mbPick(t, r.recordings || []);
-  }
-  if (!recs.length) {
-    const q = `recording:"${luc(cleanTitle(t.title) || t.title)}" AND artist:"${luc(artist)}"`;
-    const r = await mbFetch(`${MBW}/recording?query=${enc(q)}&limit=100&fmt=json`); if (mbErr(r)) return null;
-    recs = mbPick(t, r.recordings || []);
-    if (!recs.length && t.dur && /\s/.test(cleanTitle(t.title))) {           // nothing under that exact title: any recording whose title it ends with
-      const q2 = `recording:(${luc(cleanTitle(t.title) || t.title)}) AND artist:"${luc(artist)}"`;
-      const r2 = await mbFetch(`${MBW}/recording?query=${enc(q2)}&limit=100&fmt=json`); if (mbErr(r2)) return null;
-      recs = mbPick(t, r2.recordings || [], true);
-    }
-    if (!recs.length && /\s[-–]\s/.test(t.title)) {                       // "Good Sister - Bad Sister": the whole name, not just the part before " - "
-      const q3 = `recording:"${luc(t.title.replace(/\s*[\(\[].*?[\)\]]/g, "").replace(/\s[-–]\s/, "/").trim())}" AND artist:"${luc(artist)}"`;
-      const r3 = await mbFetch(`${MBW}/recording?query=${enc(q3)}&limit=100&fmt=json`); if (mbErr(r3)) return null;
-      recs = mbPick(t, r3.recordings || []);
-    }
-  }
-  if (!recs.length) return { x: 1, at: Date.now(), v: MBV };
-  for (const r of recs.slice(0, 3)) {                                // a search lists only some releases of a popular song (Lullaby without Disintegration): ask for all of them
-    const f = await mbFetch(`${MBW}/release?recording=${r.id}&status=official&inc=release-groups+media&limit=100&fmt=json`); if (mbErr(f)) return null;
-    r.releases = f.releases || [];                                   // no official release (only bootlegs): it can't be the album's
-  }
-  const ac = (recs[0]["artist-credit"] || [])[0], aid = ac && ac.artist && ac.artist.id;
-  const rgm = aid ? await mbRGs(aid) : null; if (aid && !rgm) return null;
-  const live = /live/i.test(verOf(t.title)) || recs.some(r => /\blive\b/i.test(r.disambiguation || ""));
-  return mbHomeFrom(recs, rgm, (ac && ac.artist && ac.artist.name) || artist, live) || { x: 1, at: Date.now(), v: MBV };
-}
-/* Songs are looked up one file album at a time, and an album's songs move to their homes together when it's done, so the
-   Library doesn't reshuffle with every answer. A song MusicBrainz didn't know is asked again after two weeks. */
-function mbScanSoon(ms) { clearTimeout(MB.t); MB.t = setTimeout(mbScan, ms == null ? 1500 : ms); mbShow(); }
-async function mbScan() {
-  if (MB.busy) return; MB.busy = true; MB.err = ""; mbShow();
-  const due = t => { const h = MB.home[mbKey(t)]; return !h || h.v !== MBV || (h.x && Date.now() - h.at > 14 * 864e5); };
-  try {
-    for (;;) {
-      const todo = tracks.filter(due); if (!todo.length) break;
-      const w = MB.want && todo.filter(t => t.album === MB.want);   // the album you have open goes first
-      const L = w && w.length ? w : todo.filter(t => t._ed === todo[0]._ed);
-      const got = [], seen = new Set();
-      for (const t of L) {
-        const k = mbKey(t); if (seen.has(k)) continue; seen.add(k);
-        const h = await mbSong(t); if (!h) { MB.err = MB.err || "no answer"; mbScanSoon(60000); return; }
-        got.push([k, h]); MB.n = (MB.n || 0) + 1; if (MB.n % 3 === 0) mbShow();
-      }
-      got.forEach(([k, h]) => { MB.home[k] = h; }); mbSave("mbHome"); refreshNowPlaying();                          // the song playing may now wear its album's cover
-      if (L.some(t => t.album === MB.want)) MB.want = null;
-      if (got.some(([, h]) => h.g)) { ALB.dirty = true; libRenderSoon(); if (playlistWrapper.style.display === "block") renderPlaylist(); }
-      mbShow();
-    }
-  } finally { MB.busy = false; mbShow(); }
-}
-/* Settings > Album sorting: how far the first sorting has got, or why it's stuck. */
-function mbShow() {
-  const sub = $("mb-sub"), val = $("mb-val"), bar = $("mb-bar"); if (!sub || !tracks.length) return;
-  const cur = k => MB.home[k] && MB.home[k].v === MBV, keys = [...new Set(tracks.map(mbKey))], done = keys.filter(cur).length, known = keys.filter(k => cur(k) && MB.home[k].g).length;
-  const left = keys.length - done;
-  bar.hidden = !left; bar.style.setProperty("--p", Math.round(done / keys.length * 100) + "%");
-  val.textContent = left ? Math.round(done / keys.length * 100) + "%" : "Done";
-  sub.textContent = MB.err && left ? `Can't reach MusicBrainz ${MB.via ? MB.via + " " : ""}(${MB.err}). Trying again in a minute · ${done} of ${keys.length} songs`
-    : left ? `Finding each song's real album on MusicBrainz · ${done} of ${keys.length} songs, about ${Math.max(1, Math.ceil(left * 1.5 / 60))} min left`
-    : `${known} of ${keys.length} songs are in their real albums. The rest MusicBrainz doesn't know, so they keep their file's album`;
-}
-/* The album a name in your Library stands for: the release group most of its songs live in. */
-function mbAlbumOf(name) {
-  const cnt = new Map(); let best = null;
-  for (const t of tracks) { if (t.album !== name) continue; const h = mbHomeOf(t); if (!h) continue; const c = (cnt.get(h.g) || 0) + 1; cnt.set(h.g, c); if (!best || c > best.c) best = { c, h }; }
-  return best ? { g: best.h.g, sb: best.h.sb, y: best.h.y } : null;
-}
-async function mbTracklist(g, name) {                                // the album's first release, in its order
-  if (MB.albP[g]) return MB.albP[g];
-  return MB.albP[g] = (async () => {
-    const rels = []; tracks.forEach(t => { const h = mbHomeOf(t); if (h && h.g === g && h.rel) h.rel.forEach(x => { if (!rels.some(y => y[0] === x[0])) rels.push(x); }); });
-    rels.sort((a, b) => a[1].localeCompare(b[1]) || a[2] - b[2]);
-    for (const [id] of rels.slice(0, 3)) {
-      const r = await mbFetch(`${MBW}/release/${id}?inc=recordings&fmt=json`);
-      if (mbErr(r)) { delete MB.albP[g]; return null; }
-      const tr = []; (r.media || []).forEach((m, di) => (m.tracks || []).forEach((k, i) => tr.push([k.recording && k.recording.id || "", k.title, m.position || di + 1, k.position || i + 1, Math.round((k.length || (k.recording && k.recording.length) || 0) / 1000)])));
-      if (!tr.length) continue;
-      MB.alb[g] = { rel: id, y: +yr(r.date) || 0, tr, at: Date.now() }; mbSave("mbAlb");
-      libRenderSoon(); if (playlistWrapper.style.display === "block" && currentAlbum === name) renderPlaylist();
-      return MB.alb[g];
-    }
-    MB.alb[g] = { rel: "", y: 0, tr: [], at: Date.now() }; mbSave("mbAlb"); return MB.alb[g];
-  })();
-}
-/* ---------- ALBUM COVERS ----------
-   An album's cover and year are the ALBUM's, not its songs' files'. Before, the album page, the Library tile and the grey
-   rows showed the cover of the first song file, and the year from the files' tags: one song the bot found on a Greatest
-   Hits (the very same recording, so it rightly belongs on Enema Of The State) turned the whole album into "Greatest Hits,
-   2018". Now an album MusicBrainz knows shows its official cover (Cover Art Archive) and the year it first came out, and
-   every song of that album plays with that cover. A song whose recording is different (live, remix, re-recorded) is not
-   this album's song at all: it has its own album and keeps its own cover. A cover you chose yourself still wins.
-   File covers stay the fallback: the album isn't sorted yet, MusicBrainz has no cover for it, or it can't be reached.
-   A found cover is kept on the device (mbCov); a failed one is tried again on the next launch. */
-const MBC = { ok: mbLoad("mbCov"), bad: {}, p: {} };
-function mbCoverG(g) {
-  if (!g) return null; if (MBC.ok[g]) return MBC.ok[g];
-  if (!MBC.bad[g] && !MBC.p[g]) {
-    MBC.p[g] = 1; const url = `https://coverartarchive.org/release-group/${g}/front-500`, im = new Image();
-    im.onload = () => { MBC.ok[g] = url; try { localStorage.setItem("mbCov", JSON.stringify(MBC.ok)); } catch (e) {} mbCoverCame(); };
-    im.onerror = () => { MBC.bad[g] = 1; };
-    im.src = url;
-  }
-  return null;
-}
-function mbCover(name) { const a = mbAlbumOf(name); return a && !a.sb ? mbCoverG(a.g) : null; }
-function artOf(t) {                                                  // the cover a song shows: its album's, if MusicBrainz put it on a real album
-  if (!t) return null; const h = mbHomeOf(t);
-  if (h && !h.sb) { const c = tileCovers[coverKey(t.album)] || mbCoverG(h.g); if (c) return c; }
-  return t.art || albumCover(t.album);
-}
-let mbCovT = 0;
-function mbCoverCame() {                                             // covers arrive one by one: repaint once they settle
-  clearTimeout(mbCovT); mbCovT = setTimeout(() => {
-    libRenderSoon(); if (playlistWrapper.style.display === "block") renderPlaylist();
-    refreshNowPlaying();
-  }, 150);
-}
-function mbEntries(name) {                                           // null: MusicBrainz doesn't know this album (yet)
-  const a = mbAlbumOf(name); if (!a) return null;
-  const local = tracks.filter(t => t.album === name);
-  const plain = (t, disc) => ({ track: t, title: t.title, num: disc ? 0 : t.num, disc: disc || t.disc || 1 });
-  if (a.sb) return local.map(t => ({ t, y: (mbHomeOf(t) || {}).y || 9999 })).sort((p, q) => p.y - q.y || p.t.title.localeCompare(q.t.title)).map(x => plain(x.t, 1));   // Singles & B-sides: oldest first
-  const A = MB.alb[a.g];
-  if (!A) { mbTracklist(a.g, name); return null; }
-  if (!A.tr.length) return null;
-  const rows = A.tr.map(([rec, title, disc, num, dur]) => ({ rec, title, disc, num, dur }));
-  const mine = local.filter(t => { const h = mbHomeOf(t); return h && h.g === a.g; }), other = local.filter(t => !mine.includes(t));
-  const used = new Set(), got = rows.map(() => null);
-  const pass = (L, fn) => rows.forEach((x, i) => { if (got[i]) return; const t = L.find(l => !used.has(l) && fn(l, x)); if (t) { used.add(t); got[i] = t; } });
-  const same = (l, x) => songKey(l.title) === songKey(x.title) && vtag(l.title) === vtag(x.title) && !(l.dur && x.dur && Math.abs(l.dur - x.dur) > 8);
-  pass(mine, (l, x) => x.rec && (mbHomeOf(l).r || []).includes(x.rec));   // the very recording
-  const sameName = (l, x) => songKey(l.title) === songKey(x.title) && vtag(l.title) === vtag(x.title);
-  pass(mine, same);                                                  // the same song (MusicBrainz sometimes lists a recording twice)
-  pass(mine, sameName);                                              // its home is this album, so the same name is that row even at another length ("Violence" without the interlude the CD joins to it)
-  pass(other, same);                                                 // a song MusicBrainz doesn't know, filed under this album by its file
-  const out = rows.map((x, i) => ({ track: got[i], title: got[i] ? got[i].title : x.title, want: x.title, num: x.num, disc: x.disc }));
-  mine.filter(t => !used.has(t)).forEach(t => out.push({ ...plain(t, 60), head: "Bonus tracks" }));
-  other.filter(t => !used.has(t)).forEach(t => out.push({ ...plain(t, 60), head: "Bonus tracks" }));   // MusicBrainz doesn't know it, but your file says it's from this album
-  return out;
-}
+const artOf = t => t ? t.art || albumCover(t.album) : null;          // a song's cover: its file's, else its album's
+try { ["mbHome", "mbAlb", "mbRG", "mbCov"].forEach(k => localStorage.removeItem(k)); } catch (e) {}   // the old album sorting's answers
 function albumEntries(name) {
   const pl = plOf(name); if (pl) return plTracks(pl).map(t => ({ track: t, title: t.title, num: 0, disc: 1 }));
   if (currentCat && name === currentCat.key) return catEntries(currentCat);
-  const m = mbEntries(name); if (m) return m;
-  if (MB.busy && tracks.some(t => t.album === name && (MB.home[mbKey(t)] || {}).v !== MBV)) MB.want = name;   // you're looking at it: sort it next
   const rid = relOf(name);
   if (rid && relTracks[rid]) return catEntries({ id: rid, own: name, list: relTracks[rid] });
   const local = tracks.filter(t => t.album === name);              // already ordered disc -> track number
@@ -2372,10 +2091,9 @@ const flow = (() => {
         special.push({ key, name: all ? allName() : pl.name, artist: "", sub: n + (n === 1 ? " song" : " songs"), cover: tileCovers[coverKey(key)] || null, icon: all ? FOLDER_SVG : NOTES_SVG, i });
         return;
       }
-      const a = per.get(key) || { art: new Map(), aa: new Map(), year: 0, id: 0 }, mbA = mbAlbumOf(key);
-      if (mbA && !mbA.sb && mbA.y) a.year = mbA.y;                   // the year the album came out, not the newest file's tag
+      const a = per.get(key) || { art: new Map(), aa: new Map(), year: 0, id: 0 }
       const artist = a.aa.size ? top(a.aa) : a.art.size > 2 ? "Various Artists" : a.art.size ? top(a.art) : (albumMeta[key] && albumMeta[key].artist) || "";
-      albums.push({ key, name: key, artist, year: a.year, id: a.id, sub: [artist, a.year || ""].filter(Boolean).join(" · "), cover: tileCovers[coverKey(key)] || mbCover(key) || a.cover || (albumMeta[key] && albumMeta[key].cover) || null, icon: NOTES_SVG, i });   // = albumCover(), without a search per album
+      albums.push({ key, name: key, artist, year: a.year, id: a.id, sub: [artist, a.year || ""].filter(Boolean).join(" · "), cover: tileCovers[coverKey(key)] || a.cover || (albumMeta[key] && albumMeta[key].cover) || null, icon: NOTES_SVG, i });   // = albumCover(), without a search per album
     });
     albums.sort((x, y) => cmp(sortName(x.artist) || "~", sortName(y.artist) || "~") || (x.year || 1e4) - (y.year || 1e4) || cmp(x.name, y.name));
     items = special.concat(albums);
@@ -2836,8 +2554,7 @@ function albumHead(all, pl, entries) {
   const name = all ? "All Tracks" : currentCat ? currentCat.title : albumLabel(currentAlbum);
   const arts = [...new Set(own.map(t => mainArtist(t.albumArtist || t.artist)).filter(a => a && a !== "Unknown Artist"))];
   const who = all || pl ? "" : currentCat ? currentCat.artist : arts.length === 1 ? arts[0] : arts.length ? "Various artists" : "";
-  const mb = !all && !pl && !currentCat ? mbAlbumOf(currentAlbum) : null, A = mb && !mb.sb && MB.alb[mb.g];   // a MusicBrainz album: the year it first came out
-  const year = all || pl || (mb && mb.sb) ? 0 : mb && mb.y ? mb.y : A && A.y ? A.y : Math.max(0, ...own.map(t => t.year || 0));
+  const year = all || pl ? 0 : Math.max(0, ...own.map(t => t.year || 0));
   const n = own.length, cnt = n === 1 ? "1 song" : n + " songs";
   const sub = [pl ? "Playlist" : "", who, year ? String(year) : "", cnt].filter(Boolean).join(" · ");
   const art = all ? null : albumCover(currentAlbum);
@@ -2861,7 +2578,6 @@ function renderPlaylist() {
   if (currentCat && !resolving() && !albumEntries(currentAlbum).some(e => e.track)) { const ds = Object.keys(relDebug).filter(n => norm(relDebug[n].split(" · ")[0]) === norm(currentCat.artist)).map(n => n + " → " + relDebug[n].split(" · ").slice(1).join(" · ")); if (ds.length) { const n = document.createElement("div"); n.className = "artist-note"; n.style.fontSize = "10px"; n.textContent = "Matching: " + ds.join(" | "); ui.appendChild(n); } }
   if (currentCat && resolving() && !entries.some(e => e.track)) { const n = document.createElement("div"); n.className = "artist-note"; n.textContent = "Checking your library…"; ui.appendChild(n); }
   ui.prepend(albumHead(all, pl, entries));
-  if (!all && !pl && !currentCat && MB.busy && MB.want === currentAlbum) { const n = document.createElement("div"); n.className = "artist-note"; n.textContent = "Finding this album on MusicBrainz… (Settings › Album sorting)"; ui.children[0].after(n); }
   const multi = !all && new Set(entries.filter(e => e.disc < 50).map(e => e.disc || 1)).size > 1; let lastHead = null;
   const headOf = e => e.head || (e.disc >= 99 ? "Also in your files" : e.disc >= 50 ? "" : multi ? "Disc " + (e.disc || 1) + (e.track && e.track.discName ? " · " + e.track.discName : "") : "");
   const gctx = !all && !pl && canGet() && (getting.size || entries.some(e => !e.track)) ? albumCtx() : null;   // grey songs get a + (see + ON A GREY SONG)
@@ -2874,10 +2590,6 @@ function renderPlaylist() {
     const label = (e.num && !all ? e.num + ". " : "") + e.title;    // All Tracks mixes albums: their track numbers would read as a broken list
     if (!t) {
       let g = gctx && getting.get(gkey(gctx, e.title));
-      const came = g && g.id && g.st === "busy" && tracks.find(x => songId(x) === g.id && !held(x));
-      if (came && (currentCat || mbHomeOf(came))) {                  // it came, but it's another recording: it went to its own album
-        getShow(gkey(gctx, e.title), "fail", came.album === currentAlbum ? "The bot only had another version. It's under Bonus tracks" : "The bot only had another version. It's in “" + came.album + "”"); g = getting.get(gkey(gctx, e.title));
-      }
       item.innerHTML = itemHTML(albumCover(currentAlbum), label, g ? g.msg : "🔒 Not in your library");
       if (gctx) { item.dataset.get = gkey(gctx, e.title); item.appendChild(getButton(gctx, e.title)); }
       ui.appendChild(item); return;
@@ -3012,32 +2724,13 @@ async function apiCall(path, body, ms) {
   if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { j });
   return j;
 }
-async function getSong(ctx, title) {
+async function getSong(ctx, title) {                                 // you pick the song in the bot chat yourself (nothing is downloaded by itself)
   if (/^@?mybot$/i.test(SOURCE_BOT)) { toast("Put your music bot in index.html (SOURCE_BOT)"); haptic("light"); return; }
   const k = gkey(ctx, title), g = getting.get(k);
-  if (g && (g.st === "busy" || g.st === "done")) return;
+  if (g && g.st === "busy") return;
   haptic("light");
-  getShow(k, "busy", "Looking in " + SOURCE_BOT + "…", null, { id: null, title, artist: ctx.artist, at: Date.now() });
-  const st = await searchStatus(!(SRCH.st && SRCH.st.ready));       // a failed or "not logged in" answer is never reused
-  if (!st.ready) return manualGet(ctx, title, k, st);
-  try {
-    const j = await apiCall("/api/fetch", { bot: SOURCE_BOT, artist: ctx.artist, title, album: ctx.album }, 240000);   // the music bot can take a few minutes
-    const name = (j.artist ? j.artist + " – " : "") + (j.title || title);
-    if (j.id && GW.ok !== false) {                                   // found: the ring now follows the file into your library (see getWatch)
-      if (botMode) GW.hold.add(j.id);                                  // not in the list until its tags are read, so it doesn't show up half-named and move
-      getShow(k, "busy", "Found it. Getting the file…", .15, { id: j.id, name, at: Date.now() });
-    } else {                                                         // a server without /api/fetch/progress: as before
-      getShow(k, "done", "Added: " + name);
-      if (botMode) { syncLibrary(); [4000, 12000, 30000].forEach(ms => setTimeout(syncLibrary, ms)); } else tgSync();
-    }
-    haptic("light");
-  } catch (e) {
-    if (e.j && e.j.manual) { SRCH.st = null; return manualGet(ctx, title, k, await searchStatus()); }   // logged out meanwhile
-    if (botMode) { setTimeout(syncLibrary, 5000); setTimeout(syncLibrary, 30000); } else tgSync();   // it may still arrive late
-    const why = e && e.name === "AbortError" ? "it took too long (it may still arrive)" : (e && e.message) || "no connection";
-    getShow(k, "fail", "Didn't work: " + why + ". Tap + to try again");
-    toast("Couldn't get “" + title + "”");
-  }
+  getShow(k, "busy", "Opening the bot chat…", null, { id: undefined, title, artist: ctx.artist, at: Date.now() });
+  manualGet(ctx, title, k, await botInfo());
 }
 function manualGet(ctx, title, k, st) {                              // no login: open your chat with the bot, search typed in
   if (!st.bot) { getShow(k, "fail", st.old ? "Your server needs the update (run install.sh again)" : "Can't reach your music server (" + (st.error || "no answer") + "). Tap + to try again"); return; }
@@ -3047,99 +2740,13 @@ function manualGet(ctx, title, k, st) {                              // no login
   if (TG) TG.openTelegramLink(url); else if (NAT) natSend({ cmd: "open", url }); else window.open(url, "_blank");
   setTimeout(() => { const g = getting.get(k); if (g && g.st === "busy") getShow(k, "fail", "Not added yet. Tap + to open the bot again"); }, 120000);
 }
-/* Settings > Song search: log in with your own Telegram account (phone number, the code Telegram sends you, and your
-   cloud password if you have one). Your server keeps the login; Log out here, or end the "Macaw song search" session
-   in Telegram (Settings > Devices). */
-const SRCH = { st: null, step: "phone", open: false, busy: false, err: "", via: "", svg: "" };
-async function searchStatus(fresh) {
-  if (SRCH.st && !fresh) return SRCH.st;
-  if (!canGet()) return { ready: false };
-  try { SRCH.st = await apiCall("/api/search"); } catch (e) { SRCH.st = { available: false, ready: false, error: e.message, old: !!e.old }; }
-  searchUI(); return SRCH.st;
+let BOTI = null;                                                      // your server's answer: which bot chat the + opens
+async function botInfo() {
+  if (BOTI && BOTI.bot) return BOTI;
+  if (!canGet()) return { bot: "" };
+  try { BOTI = await apiCall("/api/search"); } catch (e) { BOTI = { error: e.message, old: !!e.old }; }
+  return BOTI;
 }
-const SRCH_STEP = { phone: ["tel", "Phone, like +7 999 123 45 67"], code: ["text", "Code"], password: ["password", "Cloud password (two-step)"] };
-const VIA_MSG = { app: "Telegram sent the code to your Telegram app: look in the chat named “Telegram”",
-  sms: "Telegram sent the code by SMS", call: "Telegram is calling you: the code is in the call (or the last digits of the number)",
-  email: "Telegram sent the code to your login email", fragment: "Telegram sent the code through Fragment" };
-function searchUI() {
-  if (!canGet()) return;
-  const s = SRCH.st, row = $("search-row"), sub = $("search-sub"), btn = $("search-btn"), form = $("search-form"), inp = $("search-in");
-  const qr = $("search-qr"), alt = $("search-alt"), altBtn = $("search-alt-btn");
-  row.style.display = "";
-  const open = SRCH.open && s && s.available && !s.ready;
-  form.hidden = !open || SRCH.step === "qr"; qr.hidden = !(open && SRCH.step === "qr");
-  alt.hidden = !open || SRCH.step === "password"; btn.hidden = !s || !s.available;
-  if (!s) sub.textContent = "Checking…";
-  else if (!s.available) sub.textContent = s.old ? "Your server needs the update (run install.sh again)"
-    : s.error ? `Not answering right now (${s.error}). Close Settings and open them again to check` : "Off on your server: + opens the bot chat with the search typed in";
-  else if (s.ready) { sub.textContent = `On, with ${s.name || "your account"}. The + on grey songs gets them by itself`; btn.textContent = "Log out"; }
-  else if (open) {
-    btn.textContent = "Cancel";
-    sub.textContent = SRCH.err || (SRCH.step === "phone" ? "Your Telegram number. Telegram sends you a code"
-      : SRCH.step === "code" ? (VIA_MSG[SRCH.via] || "Telegram sent you a code" + (SRCH.via ? " (" + SRCH.via + ")" : ""))
-      : SRCH.step === "qr" ? "Scan this QR code with Telegram on your phone" : "This account has a cloud password");
-    if (SRCH.step === "qr") { if ($("search-qr-box")._svg !== SRCH.svg) { $("search-qr-box").innerHTML = SRCH.svg; $("search-qr-box")._svg = SRCH.svg; } }
-    else { const [type, ph] = SRCH_STEP[SRCH.step]; if (inp.type !== type) inp.type = type; inp.placeholder = ph;
-      inp.inputMode = SRCH.step === "code" ? "numeric" : SRCH.step === "phone" ? "tel" : "text"; }
-    altBtn.textContent = SRCH.step === "phone" ? "Log in with a QR code instead" : SRCH.step === "code" ? "Send the code by SMS" : "Use the phone number instead";
-  } else { sub.textContent = "Log in with your Telegram account and the + on grey songs gets them by itself"; btn.textContent = "Log in"; }
-}
-async function searchStep(step, value) {                             // one login step; returns the server's answer (or null on error)
-  if (SRCH.busy) return null;
-  SRCH.busy = true; $("search-go").disabled = $("search-alt-btn").disabled = true; SRCH.err = "";
-  let j = null;
-  try {
-    j = await apiCall("/api/search/login", { step, value: value || "" }, 40000);
-    if (j.done) {
-      SRCH.open = false; SRCH.step = "phone"; $("search-in").value = ""; toast("Song search is on"); haptic("medium");
-      SRCH.busy = false; $("search-go").disabled = $("search-alt-btn").disabled = false; await searchStatus(true); return j;
-    }
-    if (j.next) { if (j.next !== SRCH.step) $("search-in").value = ""; SRCH.step = j.next; }
-    if (j.via) SRCH.via = j.via;
-    if (j.svg) SRCH.svg = j.svg;
-  } catch (e) { SRCH.err = e.message; if (e.j && e.j.restart) { SRCH.step = "phone"; $("search-in").value = ""; } }
-  SRCH.busy = false; $("search-go").disabled = $("search-alt-btn").disabled = false; searchUI();
-  if (SRCH.open && SRCH.step === "qr") qrPoll();
-  return j;
-}
-async function qrPoll() {                                            // waits for the scan (the server changes the QR every ~30 s)
-  if (qrPoll.on) return; qrPoll.on = true;
-  try {
-    while (SRCH.open && SRCH.step === "qr") {
-      await sleep(2500);
-      if (!SRCH.open || SRCH.step !== "qr" || SRCH.busy) continue;
-      await searchStep("qrwait");
-    }
-  } finally { qrPoll.on = false; }
-}
-$("search-btn").addEventListener("click", async () => {
-  const s = SRCH.st; if (!s || SRCH.busy) return;
-  haptic("light");
-  if (s.ready) {
-    const yes = await new Promise(res => { const q = "Log out of song search? The + will open the bot chat instead.";
-      try { if (TG && tgAt("6.2")) return TG.showConfirm(q, res); } catch (e) {} res(confirm(q)); });
-    if (!yes) return;
-    SRCH.busy = true;
-    try { await apiCall("/api/search/logout", {}); toast("Logged out"); } catch (e) { toast("Couldn't log out: " + e.message); }
-    SRCH.busy = false; await searchStatus(true); return;
-  }
-  SRCH.open = !SRCH.open; SRCH.step = "phone"; SRCH.err = ""; SRCH.via = ""; $("search-in").value = ""; searchUI();
-  if (SRCH.open) setTimeout(() => $("search-in").focus(), 50);
-});
-$("search-form").addEventListener("submit", async ev => {
-  ev.preventDefault();
-  const v = $("search-in").value.trim(); if (!v) return;
-  await searchStep(SRCH.step, v);
-  if (SRCH.open && SRCH.step !== "qr") $("search-in").focus();
-});
-$("search-alt-btn").addEventListener("click", () => {
-  haptic("light");
-  if (SRCH.step === "phone") searchStep("qr");
-  else if (SRCH.step === "code") searchStep("resend");
-  else { SRCH.step = "phone"; SRCH.err = ""; $("search-in").value = ""; searchUI(); }
-});
-gearBtn.addEventListener("click", () => { if (canGet()) searchStatus(true); });
-setTimeout(() => { if (canGet()) searchStatus(); }, 3000);
 /* ---------- PLAYBACK MODEL ----------
    Three separate things decide what plays:
    - queue:   only the songs you added (swipe in Library: Play next = top, Play last = bottom). Always plays first.
@@ -3865,31 +3472,7 @@ function jsonp(url) {
 const artistCache = (() => { try { return JSON.parse(store.get("artistCache") || "{}"); } catch (e) { return {}; } })();
 const saveArtists = () => store.set("artistCache", JSON.stringify(artistCache));
 const enc = encodeURIComponent;
-let mbChain2 = Promise.resolve(), currentArtistName = "", artistStack = [];
-/* MusicBrainz goes through your music server when the player is linked to it (/api/mb in install.sh: its own address, a
-   proper name for the app, one request a second, answers kept for all your devices). A server without /api/mb yet, or
-   no server: straight to MusicBrainz, one request every 1.3 s. */
-let mbVia = null;                                                    // null: not tried yet; false: the server can't, go direct
-async function mbOne(u, headers, ms) {
-  const c = new AbortController(), to = setTimeout(() => c.abort(), ms);
-  try {
-    const x = await fetch(u, { signal: c.signal, headers: headers || {} }); const r = await x.json().catch(() => ({ error: "HTTP " + x.status }));
-    return { r, old: !!headers && x.status === 404 && r && r.error === "not found" };
-  } catch (e) { return { r: { error: e && e.name === "AbortError" ? "no answer in " + Math.round(ms / 1000) + " s" : "blocked or offline" } }; }   // the reason shows in Settings > Album sorting
-  finally { clearTimeout(to); }
-}
-function mbFetch(url) {
-  return new Promise(res => { mbChain2 = mbChain2.then(async () => {
-    const h = stHeaders(), path = url.startsWith("https://musicbrainz.org/") ? url.slice(24) : null;
-    let r = null, gap = 1300;
-    if (h && path && mbVia !== false) {
-      const x = await mbOne(API_BASE + "/api/mb?p=" + enc(path), h, 90000);
-      if (x.old) mbVia = false; else { r = x.r; gap = 100; if (MB) MB.via = "through your server"; }
-    }
-    if (!r) { r = (await mbOne(url, null, 20000)).r; if (MB) MB.via = "direct"; }
-    await sleep(gap); res(r);
-  }); });
-}
+let currentArtistName = "", artistStack = [];
 const fmtNum = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? Math.round(n / 1e3) + "K" : String(n);
 const plainText = h => new DOMParser().parseFromString(h || "", "text/html").body.textContent.trim();
 async function lastfmArtist(name) {
@@ -3917,19 +3500,7 @@ async function wikiImage(name) {
   } catch (e) {}
   return null;
 }
-async function fetchAlbumsMB(d) {
-  let mbid = d.mbid;
-  if (!mbid) {
-    const r = await mbFetch(`https://musicbrainz.org/ws/2/artist?query=${enc('artist:"' + d.name + '"')}&fmt=json&limit=3`);
-    const a = ((r && r.artists) || []).find(x => norm(x.name) === norm(d.name)); mbid = a && a.id;
-  }
-  if (mbid) {
-    const r = await mbFetch(`https://musicbrainz.org/ws/2/release-group?artist=${mbid}&type=album&limit=100&fmt=json`);
-    const BAD = ["Live", "Compilation", "Remix", "Demo", "Bootleg", "Mixtape/Street", "DJ-mix", "Interview", "Spokenword", "Audiobook"];
-    const rgs = ((r && r["release-groups"]) || []).filter(g => g["primary-type"] === "Album" && !(g["secondary-types"] || []).some(x => BAD.includes(x)));
-    if (rgs.length) return rgs.sort((a, b) => (a["first-release-date"] || "9999").localeCompare(b["first-release-date"] || "9999"))
-      .map(g => ({ title: g.title, year: (g["first-release-date"] || "").slice(0, 4), cover: `https://coverartarchive.org/release-group/${g.id}/front-250` }));
-  }
+async function fetchAlbumsLastfm(d) {
   try {
     const j = await (await fetch(`https://ws.audioscrobbler.com/2.0/?method=artist.gettopalbums&api_key=${LASTFM_API_KEY}&artist=${enc(d.name)}&autocorrect=1&limit=12&format=json`)).json();
     return ((j.topalbums && j.topalbums.album) || []).filter(a => a.name && a.name !== "(null)").map(a => {
@@ -3939,8 +3510,9 @@ async function fetchAlbumsMB(d) {
 }
 async function fetchAlbums(d) {
   const cat = await dzCatalog(d.name);
-  if (cat && cat.albums.length) { d.dzid = cat.id; return cat.albums; }
-  return fetchAlbumsMB(d);                             // fallback if Deezer is unreachable (no release ids -> nothing is marked owned)
+  const list = cat ? cat.albums.filter(a => a.rt !== "single") : [];  // the artist page: albums, EPs and compilations (singles would bury them)
+  if (list.length) { d.dzid = cat.id; return list; }
+  return fetchAlbumsLastfm(d);                         // fallback if Deezer is unreachable (no release ids -> nothing is marked owned)
 }
 async function loadArtist(name, onPartial) {
   const key = norm(name), c = artistCache[key];
@@ -4032,7 +3604,6 @@ function artistLocal(name, note) {
     if (norm(mainArtist(t.artist)) !== k && !(t.albumArtist && norm(mainArtist(t.albumArtist)) === k)) return;
     if (hiddenSet.has(t.album)) return;
     const a = m.get(t.album) || { name: t.album, year: 0 }; a.year = Math.max(a.year, t.year || 0); m.set(t.album, a);
-    const mbA = mbAlbumOf(t.album); if (mbA && !mbA.sb && mbA.y) a.year = mbA.y;
   });
   const list = [...m.values()].sort((a, b) => (a.year || 9999) - (b.year || 9999) || a.name.localeCompare(b.name));
   const grid = $("artist-albums"); grid.innerHTML = "";
