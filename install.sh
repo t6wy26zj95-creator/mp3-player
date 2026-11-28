@@ -395,7 +395,7 @@ async function readTags(t) {                                              // alb
     const c = parseTags(f);
     if (s(c.title)) t.title = s(c.title);
     if (s(c.artist)) t.artist = s(c.artist);
-    t.album = t.forceAlbum || s(c.album); t.albumArtist = s(c.albumArtist);
+    t.album = s(c.album); t.albumArtist = s(c.albumArtist);           // the album exactly as the file names it
     t.num = c.track; t.disc = c.disc; t.year = c.year; t.isrc = s(c.isrc);
     if (c.picture) { fs.writeFileSync(coverFile(t), c.picture.data); t.cover = c.picture.mime; }
   } catch (e) { console.warn("tags", t.title, e.message); }
@@ -406,6 +406,12 @@ async function readTags(t) {                                              // alb
 }
 let chain = Promise.resolve();                                            // one song at a time, so forwarding 50 files doesn't hammer anything
 const enqueue = fn => { chain = chain.then(fn).catch(e => console.error(e.message)); return chain; };
+/* Songs the player's + once put into the album it was pressed on ("forceAlbum"): albums are now exactly what the file
+   says, so their own album is read back from the file once. */
+for (const t of db.tracks.filter(x => x.forceAlbum)) {
+  delete t.forceAlbum; save();
+  enqueue(async () => { try { await readTags(t); t.rev++; bump(); } catch (e) { console.error("album back", t.title, e.message); } });
+}
 
 function audioOf(m) {
   if (!m) return null;
@@ -445,7 +451,6 @@ async function addAudio(m, uid, album) {                                  // one
   const uniq = a.file_unique_id, id = trackKey(uid, uniq);
   const old = byId(id);
   if (old) {                                                              // already in this person's library (a + again moves it to that album)
-    if (album && old.album !== album) { old.album = old.forceAlbum = album; old.rev++; bump(); }
     await react(m, "👌"); return old;
   }
   if (a.file_size && a.file_size > MAX_DOWNLOAD) {
@@ -461,8 +466,7 @@ async function addAudio(m, uid, album) {                                  // one
     num: 0, disc: 0, year: 0, isrc: "", duration: a.duration || 0, size: a.file_size || 0, mime, ext,
     thumbId: (a.thumbnail || a.thumb || {}).file_id || null, cover: null, added: Date.now(), used: Date.now(), rev: 1 };
   const twin = db.tracks.find(x => x.uniq === uniq && x.rev > 1);         // someone already has this exact song: reuse what we know, nothing to download
-  if (album) t.album = t.forceAlbum = album;                              // the music bot's edition may be named differently ("Static & Silence")
-  if (twin) { for (const k of META) t[k] = twin[k]; if (album) t.album = album; t.rev = 2; db.tracks.push(t); bump(); await react(m, "👌"); return t; }
+  if (twin) { for (const k of META) t[k] = twin[k]; t.rev = 2; db.tracks.push(t); bump(); await react(m, "👌"); return t; }
   db.tracks.push(t); bump();
   await react(m, "✍");                                                     // ✍ = reading it, 👌 = in your library
   enqueue(async () => {
