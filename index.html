@@ -1025,6 +1025,79 @@ html:not(.desk-float) .floating-customizer:not(.active){visibility:hidden;transi
 .albums-grid:not(.editing) .del-badge{visibility:hidden;transition:opacity var(--t-n) var(--ease),transform var(--t-s) var(--ease),background var(--t-n) var(--ease),visibility 0s linear var(--t-s)}
 .player-footer:not(.edit) .done-btn{visibility:hidden;transition:background var(--t-n) var(--ease),color var(--t-n) var(--ease),transform var(--t-q) var(--ease),border-color var(--t-n) var(--ease),opacity var(--t-n) var(--ease),visibility 0s linear var(--t-n)}
 .tab-pill:not(.on){visibility:hidden;transition:opacity var(--t-n) var(--ease),scale var(--t-s) var(--ease-pop),visibility 0s linear var(--t-s)}
+/* ---------- BOTTOM BAR (trial, Settings > Appearance) ----------
+   html.tb: the tabs and the gear leave the small player for a glass bar along the bottom of the screen, and Library,
+   Queue and Artists open as full-width screens between the player and the bar (the drawer is moved into #tb-screen).
+   Nothing here applies with the switch off: the classic layout stays exactly as it was. Nothing animates a shadow, blur
+   or filter: the bar's look is fixed, only opacity, colour and transform change. */
+.tb-bar,.tb-screen{display:none}
+html.tb .tb-bar{--sb:max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px));position:fixed;z-index:14;left:50%;bottom:calc(var(--sb) + 6px);transform:translateX(-50%);
+  width:min(440px,calc(100% - 32px));height:62px;box-sizing:border-box;padding:0 6px;border-radius:31px;display:flex;align-items:center;justify-content:space-between;
+  background:linear-gradient(135deg,rgba(255,255,255,.15) 0,rgba(255,255,255,.04) 90px,rgba(255,255,255,0) 170px),rgba(8,20,28,.3);
+  backdrop-filter:blur(14px) saturate(150%);-webkit-backdrop-filter:blur(14px) saturate(150%);
+  border:1px solid rgba(255,255,255,.13);border-top-color:rgba(255,255,255,.3);box-shadow:0 10px 30px rgba(0,0,0,.28),inset 0 0 2px rgba(255,255,255,.18)}
+.tb-bar button{position:relative;flex:1;min-width:0;height:50px;margin:0 1px;border:0;border-radius:25px;background:none;color:rgba(255,255,255,.58);cursor:pointer;padding:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 10px -apple-system,system-ui,sans-serif;letter-spacing:.2px;
+  -webkit-tap-highlight-color:transparent;transition:color var(--t-n) var(--ease),transform var(--t-q) var(--ease)}
+.tb-bar button::before{content:'';position:absolute;inset:0;border-radius:inherit;opacity:0;scale:.8;transition:opacity var(--t-n) var(--ease),scale var(--t-s) var(--ease-pop);
+  background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.2);border-top-color:rgba(255,255,255,.44);box-sizing:border-box;
+  box-shadow:0 4px 14px rgba(0,0,0,.2),inset 0 0 2px rgba(255,255,255,.3),0 0 14px rgba(var(--lc,200,215,225),.3)}
+.tb-bar button svg{position:relative;width:21px;height:21px;fill:currentColor}
+.tb-bar button span{position:relative}
+.tb-bar button.on{color:#fff}
+.tb-bar button.on::before{opacity:1;scale:1}
+.tb-bar button:active{transform:scale(.94)}
+html.tb .tb-screen{display:block;position:fixed;z-index:0;left:50%;transform:translateX(-50%);width:min(580px,calc(100% - 32px));box-sizing:border-box;padding:0 20px;
+  top:var(--tb-top,320px);bottom:calc(var(--sb,0px) + 76px);--sb:max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px));
+  transition:opacity var(--t-n) var(--ease)}
+html.tb.tb-big .tb-screen{opacity:0;pointer-events:none}
+.tb-head{position:relative;display:flex;align-items:center;justify-content:space-between;height:44px;margin:0 2px;opacity:0;transition:opacity var(--t-n) var(--ease)}
+.tb-head h2{margin:0;font:700 26px -apple-system,system-ui,sans-serif;letter-spacing:-.3px;color:#fff;text-shadow:0 1px 12px rgba(0,0,0,.25)}
+html.tb .tb-screen.sec .tb-head{opacity:1}
+html.tb .tb-head .player-footer{padding:0;position:static}
+html.tb .tb-head .tab-buttons{display:none}
+html.tb .tb-head .done-btn{right:0}
+html.tb .tb-screen:not(.lib) #btn-add{visibility:hidden}
+html.tb .tb-head .player-footer #btn-add{transition:opacity var(--t-n) var(--ease)}
+html.tb .tb-head .player-footer.edit #btn-add{opacity:0;pointer-events:none}
+html.tb #drawer-box{position:absolute;left:20px;right:20px;top:44px;bottom:0;display:block;opacity:0;pointer-events:none}
+html.tb #drawer-box.expanded{opacity:1;pointer-events:auto}
+html.tb #drawer-box .drawer-inner,html.tb #view-host{height:100%!important;overflow:visible}
+html.tb #view-host{border-top:0;padding-top:6px;transition:none}
+html.tb #drawer-box .albums-grid-container,html.tb #artists-wrapper{max-height:none!important;height:calc(100% + 8px)}
+html.tb #drawer-box .albums-grid-container.flow{height:auto}
+html.tb #drawer-box .scroll-container-wrapper{max-height:none;height:100%;box-sizing:border-box}
+html.tb #drawer-box .playlist-container{max-height:calc(var(--tb-h,400px) - 60px)}
+html.tb #drawer-box .queue-container{max-height:calc(var(--tb-h,400px) - 18px)}
+html.tb #drawer-box .artist-scroll{height:calc(var(--tb-h,400px) - 56px);max-height:none}
+html.tb #drawer-box :is(.albums-grid-container,.playlist-container,.queue-container,.artist-scroll){-webkit-mask-image:linear-gradient(transparent 0,#000 12px,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(transparent 0,#000 12px,#000 calc(100% - 26px),transparent)}
+/* the start screen: recently added albums and recently played songs (or just the wallpaper) */
+.tb-home{position:absolute;inset:0 20px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:4px 0 24px;box-sizing:border-box;transition:opacity var(--t-n) var(--ease);
+  -webkit-mask-image:linear-gradient(transparent 0,#000 12px,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(transparent 0,#000 12px,#000 calc(100% - 26px),transparent)}
+.tb-home::-webkit-scrollbar{display:none}
+html.tb .tb-screen.sec .tb-home,html.tb-calm .tb-home{opacity:0;pointer-events:none}
+.tb-sh{display:flex;justify-content:space-between;align-items:center;margin:10px 2px 10px;font:600 11px -apple-system,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.6px;color:rgba(255,255,255,.55)}
+.tb-sh button{background:none;border:0;padding:4px 0;font:inherit;color:rgba(255,255,255,.85);cursor:pointer}
+.tb-row{display:flex;gap:14px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;margin:0 -20px;padding:0 20px 14px;-webkit-overflow-scrolling:touch;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent)}
+.tb-row::-webkit-scrollbar{display:none}
+.tb-al{flex:0 0 128px;min-width:0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform var(--t-q) var(--ease)}
+.tb-al:active{transform:scale(.96)}
+.tb-al .c{width:128px;height:128px;border-radius:14px;background:rgba(255,255,255,.1) center/cover no-repeat;box-shadow:0 6px 16px rgba(0,0,0,.28),inset 0 0 0 1px rgba(255,255,255,.12)}
+.tb-al .t{margin-top:8px;font:600 12px -apple-system,system-ui,sans-serif;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-al .a{margin-top:1px;font:500 11px -apple-system,system-ui,sans-serif;color:rgba(255,255,255,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-song{display:flex;align-items:center;gap:12px;padding:7px 6px;margin:0 -6px;border-radius:12px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background var(--t-n) var(--ease)}
+.tb-song:active{background:rgba(255,255,255,.08)}
+.tb-song .c{flex:0 0 44px;height:44px;border-radius:8px;background:rgba(255,255,255,.1) center/cover no-repeat;box-shadow:0 3px 8px rgba(0,0,0,.25),inset 0 0 0 1px rgba(255,255,255,.1)}
+.tb-song .x{flex:1;min-width:0}
+.tb-song .t{font:600 14px -apple-system,system-ui,sans-serif;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-song .a{margin-top:2px;font:500 12px -apple-system,system-ui,sans-serif;color:rgba(255,255,255,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-empty{margin:40px 2px;font:500 13px -apple-system,system-ui,sans-serif;color:rgba(255,255,255,.5);text-align:center}
+/* with the bar: the gear and the tab row are gone from the small player, Settings opens just above the bar */
+html.tb #gear-trigger{display:none}
+html.tb .floating-customizer{bottom:calc(max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px)) + 78px)}
+html.tb.tg .floating-customizer{max-height:calc(100% - var(--tg-top) - var(--tg-content-safe-area-inset-top,0px) - var(--tg-bot) - 96px)}
+html.tb .toast{bottom:calc(max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px)) + 84px)}
 </style>
 </head>
 <body>
@@ -1186,6 +1259,8 @@ html:not(.desk-float) .floating-customizer:not(.active){visibility:hidden;transi
     </div>
     <div class="set-h no-float">Appearance</div>
     <div class="set-group no-float">
+      <div class="set-row"><span class="set-l">Bottom bar<small>Trial: the sections in a bar at the bottom, Library and Queue as full screens</small></span><button class="switch" id="tb-switch" role="switch" aria-checked="false" aria-label="Bottom bar"><i></i></button></div>
+      <div class="set-row" id="tb-calm-row" style="display:none"><span class="set-l">Albums on the start screen<small>Recently added and recently played under the player</small></span><button class="switch" id="tb-calm-switch" role="switch" aria-checked="true" aria-label="Albums on the start screen"><i></i></button></div>
       <div class="set-row"><span class="set-l">Classic panel<small>Plain frosted glass instead of Liquid Glass</small></span><button class="switch" id="old-panel-switch" role="switch" aria-checked="false" aria-label="Classic panel"><i></i></button></div>
       <div class="set-row"><span class="set-l">Clear glass<small>A see-through panel that shows more of the wallpaper</small></span><button class="switch" id="glass-clear-switch" role="switch" aria-checked="false" aria-label="Clear glass"><i></i></button></div>
       <div class="set-row"><span class="set-l">Minimal light<small>No coloured light behind the player, only the cover's own glow</small></span><button class="switch" id="light-min-switch" role="switch" aria-checked="false" aria-label="Minimal light"><i></i></button></div>
@@ -1202,6 +1277,14 @@ html:not(.desk-float) .floating-customizer:not(.active){visibility:hidden;transi
   </div>
 </div>
 
+<div class="tb-screen" id="tb-screen"><div class="tb-home" id="tb-home"></div><div class="tb-head" id="tb-head"><h2 id="tb-title">Library</h2></div></div>
+<nav class="tb-bar" id="tb-bar" aria-label="Sections">
+  <button data-k="player" aria-label="Player"><svg viewBox="0 0 24 24"><path d="M4 10h2v4H4zM8 6.5h2v11H8zM12 3.5h2v17h-2zM16 7.5h2v9h-2zM20 10h2v4h-2z"/></svg><span>Player</span></button>
+  <button data-k="library" aria-label="Library"><svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></svg><span>Library</span></button>
+  <button data-k="queue" aria-label="Queue"><svg viewBox="0 0 24 24"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg><span>Queue</span></button>
+  <button data-k="artists" aria-label="Artists"><svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg><span>Artists</span></button>
+  <button data-k="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.74,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12c0,0.32,0.02,0.64,0.07,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.43-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.47-0.12-0.61L19.14,12.94z M12,15.5c-1.93,0-3.5-1.57-3.5-3.5 c0-1.93,1.57-3.5,3.5-3.5s3.5,1.57,3.5,3.5C15.5,13.93,13.93,15.5,12,15.5z"/></svg><span>Settings</span></button>
+</nav>
 <div class="toast" id="toast"></div>
 <audio id="audio-element" playsinline></audio>
 
@@ -1221,7 +1304,7 @@ const TG = (() => { const w = window.Telegram && window.Telegram.WebApp; return 
 const tgAt = v => { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } };
 /* Bot library: inside Telegram the songs are the ones you sent the bot, listed and streamed by your server.
    In the browser / home-screen app nothing changes: songs come from the phone's file picker. */
-const APP_VERSION = "v0.30";
+const APP_VERSION = "v0.31";
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("set-ver");if(!v)return;v.textContent="MacawP3 "+APP_VERSION+" · web";
   // inside the native iPhone app (its hidden web player): 3 taps on this line switch back to the native player
   if(window.MACAW_APP&&window.MACAW_APP.native&&window.webkit&&window.webkit.messageHandlers.macaw){v.setAttribute("role","button");let n=0,t=0,x=0,y=0;v.addEventListener("pointerdown",e=>{x=e.clientX;y=e.clientY;});v.addEventListener("pointerup",e=>{if(Math.abs(e.clientX-x)>12||Math.abs(e.clientY-y)>12)return;const now=Date.now();n=now-t<600?n+1:1;t=now;if(n>=3){n=0;try{window.webkit.messageHandlers.macaw.postMessage({cmd:"native"});}catch(e){}}});}});                                        // shown while loading: tells which copy of the player is running
@@ -4674,7 +4757,8 @@ XP = (() => {
   function naturalH() {                                              // the compact panel's own height (drawer closed)
     /* the drawer may still be folding shut (its own transition): what's left of it isn't part of the compact panel. It was
        counted in, so after Library / Queue the big player closed down to the tall panel and then jumped shut */
-    if (!drawerOpen()) { const s = wrap.style.height; wrap.style.height = ""; const h = wrap.offsetHeight - drawerBox.offsetHeight; wrap.style.height = s; return h; }
+    const inWrap = wrap.contains(drawerBox);                         // the Bottom bar trial keeps the sections outside the panel
+    if (!drawerOpen() || !inWrap) { const s = wrap.style.height; wrap.style.height = ""; const h = wrap.offsetHeight - (inWrap ? drawerBox.offsetHeight : 0); wrap.style.height = s; return h; }
     return pm.offsetHeight + cm.offsetHeight + fm.offsetHeight + 48 + 42;
   }
   /* sizes: the cover takes about 60 % of the panel's width (COVER), smaller on short screens; the panel ends right
@@ -5226,6 +5310,7 @@ XP = (() => {
   }
   new MutationObserver(() => {
     const o = drawerOpen();
+    if (o && !wrap.contains(drawerBox)) { if (st.expanded || (st.raf && st.target === 1)) close(); return; }   // Bottom bar: a section opens as its own screen, the big player folds away
     if (o && (st.expanded || (st.raf && st.target === 1)) && !st.sheet) toSheet();
     else if (!o && (st.sheet || st.pendingOpen)) {                   // the section closed: unfold again from wherever the panel is
       st.sheet = st.pendingOpen = false;
@@ -5898,7 +5983,7 @@ const audioURL = t => t.remote.nat ? natURL("song", t.remote.nat) : `${API_BASE}
 function libFields(x) {
   return { title: x.title || "Unknown", artist: x.artist || "Unknown Artist", album: x.album || "Unknown Album", albumArtist: x.albumArtist || "",
     disc: x.disc || 0, num: x.num || 0, year: x.year || 0, isrc: x.isrc || "", discName: "", dur: x.duration || 0,
-    art: x.cover ? `${API_BASE}/api/cover/${x.id}?t=${lib.token}&r=${x.rev}` : null };
+    art: x.cover ? `${API_BASE}/api/cover/${x.id}?t=${lib.token}&r=${x.rev}` : null, added: x.added || 0 };
 }
 async function phoneGet(rid) {
   if (natRid(rid)) return natGet(rid);                               // iOS app: the song is already on the phone, read it from the app
@@ -7272,6 +7357,125 @@ function sparkFire(b) {                                               // b: brig
   new MutationObserver(sync).observe(img, { attributes: true, attributeFilter: ["src", "style"] }); sync();
 })();
 startPulse();
+
+/* ---------- BOTTOM BAR (trial) ----------
+   Settings > Appearance > Bottom bar. Off by default; with it off nothing below runs past the switch and the page is
+   the classic layout. On: the drawer (Library / Queue / Artists) and the footer (+ Songs, Done) are moved out of the
+   small player into #tb-screen, and the bar takes over from the tab row and the gear. Switching it off (or turning the
+   phone on its side, or Floating glass on the desktop) moves them back where they were. */
+const TB = (() => {
+  const H = document.documentElement, wrap = document.querySelector(".player-wrapper"), bar = $("tb-bar"), scr = $("tb-screen");
+  const head = $("tb-head"), title = $("tb-title"), home = $("tb-home"), foot = $("footer-main");
+  const footAnchor = document.createComment("footer"), drawerAnchor = document.createComment("drawer");
+  foot.before(footAnchor); drawerBox.before(drawerAnchor);
+  const want = () => store.get("bottomBar") === "1";
+  const fits = () => !FLOAT && !(innerWidth > innerHeight && innerHeight < 520);   // a phone on its side keeps the classic layout
+  let on = false;
+  const tabs = { library: btnPlaylist, queue: btnQueue, artists: btnArtists };
+  function place() {                                                   // where the screen starts: under the small player
+    if (!on || wrap.classList.contains("xp-on") || wrap.classList.contains("xp-anim")) return;
+    const r = wrap.getBoundingClientRect(), top = Math.round(r.bottom + 12);
+    H.style.setProperty("--tb-top", top + "px");
+    H.style.setProperty("--tb-h", Math.max(120, scr.clientHeight - 44) + "px");
+  }
+  function sync() {
+    if (!on) return;
+    const xs = XP && XP._st, open = drawerBox.classList.contains("expanded");
+    const big = !!(XP && XP.expanded) || wrap.classList.contains("xp-on") || !!(xs && (xs.pendingOpen || (xs.raf && xs.target === 1)));   // also on its way open
+    const act = open ? Object.keys(tabs).find(k => tabs[k].classList.contains("active")) : null;
+    const set = settingsPanel.classList.contains("active");
+    bar.querySelectorAll("button").forEach(b => {
+      const k = b.dataset.k;
+      b.classList.toggle("on", k === "settings" ? set : k === "player" ? big && !set : !set && k === act);
+    });
+    scr.classList.toggle("sec", !!act); scr.classList.toggle("lib", act === "library");
+    if (act) title.textContent = act[0].toUpperCase() + act.slice(1);
+    H.classList.toggle("tb-big", big);
+    if (!act) renderHome();
+  }
+  function apply() {
+    const v = want() && fits();
+    if (v === on) return;
+    on = v; setEdit(false);
+    if (v) {                                                           // close any open section first: it reopens in its new place
+      const a = Object.values(tabs).find(b => b.classList.contains("active")); if (a) { rememberTab(); setTab(null); drawerBox.classList.remove("expanded"); showOnly(null); }
+      head.appendChild(foot); scr.appendChild(drawerBox);
+    } else {
+      const a = Object.values(tabs).find(b => b.classList.contains("active")); if (a) { rememberTab(); setTab(null); drawerBox.classList.remove("expanded"); showOnly(null); }
+      footAnchor.after(foot); drawerAnchor.after(drawerBox);
+      H.style.removeProperty("--tb-top"); H.style.removeProperty("--tb-h");
+    }
+    H.classList.toggle("tb", v);
+    fitRoom(); requestAnimationFrame(() => { place(); sync(); if (TILT.redraw) TILT.redraw(); });
+  }
+  /* the start screen: albums by when their newest song arrived (the server's date for bot songs, else the order they came
+     in), and the songs you played last (the History kept for the queue). Both are real; nothing is counted or guessed. */
+  let homeKey = "";
+  function renderHome() {
+    if (!on || H.classList.contains("tb-calm")) return;
+    const newest = new Map();
+    const later = (a, b) => (a.added || 0) - (b.added || 0) || a.id - b.id;
+    tracks.forEach(t => { if (hiddenSet.has(t.album)) return; const o = newest.get(t.album); if (!o || later(t, o) > 0) newest.set(t.album, t); });
+    const albums = [...newest.entries()].sort((a, b) => later(b[1], a[1])).slice(0, 10).map(e => e[0]);
+    const seen = new Set(), played = [];
+    for (let i = history.length - 1; i >= 0 && played.length < 6; i--) { const t = trackById(history[i].id); if (t && !seen.has(t.id)) { seen.add(t.id); played.push(t); } }
+    const key = albums.join("|") + "#" + played.map(t => t.id).join(",") + "#" + albums.map(albumCover).join("");
+    if (key === homeKey) return; homeKey = key;
+    const esc = x => String(x == null ? "" : x).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const bg = u => u ? ` style="background-image:url('${esc(u)}')"` : "";
+    const artistOf = n => { const t = tracks.find(t => t.album === n); return t ? (t.albumArtist || t.artist) : ""; };
+    let h = "";
+    if (albums.length) h += `<div class="tb-sh"><span>Recently added</span><button data-go="library">See all</button></div><div class="tb-row">${albums.map(n => `<div class="tb-al" data-al="${esc(n)}"><div class="c"${bg(albumCover(n))}></div><div class="t">${esc(n)}</div><div class="a">${esc(artistOf(n))}</div></div>`).join("")}</div>`;
+    if (played.length) h += `<div class="tb-sh" style="margin-top:22px"><span>Recently played</span></div>${played.map(t => `<div class="tb-song" data-id="${t.id}"><div class="c"${bg(artOf(t))}></div><div class="x"><div class="t">${esc(t.title)}</div><div class="a">${esc(t.artist)}</div></div></div>`).join("")}`;
+    if (!h) h = `<div class="tb-empty">Your albums will show up here</div>`;
+    home.innerHTML = h;
+  }
+  home.addEventListener("click", e => {
+    const al = e.target.closest(".tb-al"), so = e.target.closest(".tb-song"), go = e.target.closest("[data-go]");
+    if (go) { toggleTab(btnPlaylist); haptic("light"); return; }
+    if (al) {
+      const n = al.dataset.al; rememberTab(); albumOrigin = null; currentCat = null; currentAlbum = n;
+      $("back-to-grid-btn").querySelector("span").textContent = "Back to Library";
+      setTab(btnPlaylist); drawerBox.classList.add("expanded"); renderPlaylist(); $("playlist-ui").scrollTop = 0; showOnly(playlistWrapper, 1);
+      haptic("light"); return;
+    }
+    if (so) { playId(+so.dataset.id, "other"); haptic("light"); }
+  });
+  bar.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b || !on) return;
+    const k = b.dataset.k; haptic("light");
+    if (k === "settings") { settingsOpen(!settingsPanel.classList.contains("active")); return; }
+    settingsOpen(false);
+    if (k === "player") {                                               // off at rest; lit while the big player is open
+      if (!XP) return;
+      if (XP.expanded || wrap.classList.contains("xp-on")) XP.close(); else XP.open();
+      return;
+    }
+    const t = tabs[k];
+    if (t.classList.contains("active") && drawerBox.classList.contains("expanded")) {   // the open section again: back to its start, then home
+      if (shownView() === playlistWrapper) { $("back-to-grid-btn").click(); return; }
+      if (shownView() === artistWrapper) { artistStack = []; $("artist-back").click(); return; }
+    }
+    toggleTab(t);
+  });
+  /* the start screen follows the library (songs arriving, albums hidden) and what you play */
+  let homeT = 0; const homeSoon = () => { if (on && !homeT) homeT = requestAnimationFrame(() => { homeT = 0; renderHome(); }); };
+  const ra0 = renderAlbums; renderAlbums = function () { const r = ra0.apply(this, arguments); homeSoon(); return r; };
+  audio.addEventListener("play", homeSoon);
+  const mo = new MutationObserver(sync);
+  [drawerBox, settingsPanel, wrap, btnQueue, btnPlaylist, btnArtists].forEach(el => mo.observe(el, { attributes: true, attributeFilter: ["class"] }));
+  new ResizeObserver(() => { place(); }).observe(wrap);
+  addEventListener("resize", () => { apply(); place(); });
+  const sw = $("tb-switch"), calm = $("tb-calm-switch"), calmRow = $("tb-calm-row");
+  const showSw = () => {
+    sw.setAttribute("aria-checked", String(want())); calmRow.style.display = want() ? "" : "none";
+    const c = store.get("tbCalm") === "1"; calm.setAttribute("aria-checked", String(!c)); H.classList.toggle("tb-calm", c);
+  };
+  sw.addEventListener("click", () => { store.set("bottomBar", want() ? "0" : "1"); showSw(); apply(); haptic("light"); });
+  calm.addEventListener("click", () => { store.set("tbCalm", store.get("tbCalm") === "1" ? "0" : "1"); showSw(); homeKey = ""; renderHome(); haptic("light"); });
+  showSw(); apply();
+  return { apply, sync, renderHome, get on() { return on; } };
+})();
 </script>
 </body>
 </html>
