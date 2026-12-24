@@ -56,6 +56,10 @@
       }
       const out = {}; for (const n of names) { out[n] = {}; const ks = new Set(R[n].flatMap(Object.keys)); for (const k of ks) out[n][k] = R[n].map(o => +(o[k] || 0).toFixed(1)); }
       await post("/result", { name: q.get("name") || "step", info, step: out });
+    } else if (mode === "count") {                                     // with WebKit's repaint counters on (see run.sh): which layers are drawn again, over 40 frames
+      XP.open(); cancelAnimationFrame(XP._st.raf); XP._render(0); await sleep(1500); await post("/shot", { name: q.get("name") + "-a" });
+      for (let i = 0; i <= 40; i++) { XP._render(.25 + .4 * i / 40); await new Promise(r => requestAnimationFrame(r)); }
+      await sleep(400); await post("/shot", { name: q.get("name") + "-b" }); await post("/result", { name: q.get("name"), ok: 1 });
     } else if (mode === "poses") {                                     // held still at exact points of the way, photographed
       const ps = (q.get("p") || "0,.05,.12,.19,.21,.3,.45,.6,.8,.95,1").split(",").map(Number);
       XP.open(); cancelAnimationFrame(XP._st.raf); await sleep(300);
