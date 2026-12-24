@@ -8,15 +8,16 @@ window.EX = { off: {}, css: { bow: ".xp-bow .bow-fill{filter:none!important}", s
   glassd: ".xp-clip .g{display:none!important}", refr: ".xp-clip .g-refr{filter:none!important}", mask:".xp-clip .g{-webkit-mask-image:none!important;mask-image:none!important}", glow: ".xp-art canvas{display:none!important}", btn: ".xp-ctrls .player-btn,.xp-ctrls .player-btn::after{box-shadow:none!important}",
   strip: ".xp-bottom{display:none!important}", blend: ".xp-clip .g,.art-clip .g{mix-blend-mode:normal!important}", wall: ".bg-container,.bg-vignette{display:none!important}", back: "*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}",
   flat: ".xp-clip,.art-clip{overflow:visible!important;clip-path:none!important;border-radius:0!important}", clipx: ".xp-home{overflow:visible!important}", rows: "#player-main,#controls-main,#footer-main{display:none!important}", glcv: ".bubble-gl{display:none!important}",
-  art: "#xp-art{display:none!important}", text: ".xp-meta,.xp-scrub{display:none!important}", ctl: ".xp-ctrls{display:none!important}", nowrap: ".player-wrapper{display:none!important}", lyr: ".xp-lyr,.xp-side{display:none!important}", rest: "#toast,.floating-customizer,.set-ov,.gear-btn{display:none!important}", wc: "*{will-change:auto!important}" },
+  art: "#xp-art{display:none!important}", text: ".xp-meta,.xp-scrub{display:none!important}", ctl: ".xp-ctrls{display:none!important}", nowrap: ".player-wrapper{display:none!important}", lyr: ".xp-lyr,.xp-side{display:none!important}", rest: "#toast,.floating-customizer,.set-ov,.gear-btn{display:none!important}", bowx: "#xp-bow{display:none!important}", sh3: ".bubble-sh{display:none!important}", tbox: ".title-box{display:none!important}", sub: ".xp-sub{display:none!important}", xtitle: "#xp-title{display:none!important}", after: ".player-btn::after{display:none!important}", wc: "*{will-change:auto!important}" },
   set(n) { const on = n === "base" ? [] : n.split("."); this.off = {}; on.forEach(k => this.off[k] = 1); let s = document.getElementById("exs"); if (!s) { s = document.createElement("style"); s.id = "exs"; document.head.appendChild(s); }
     s.textContent = on.map(k => this.css[k] || "").join("\n"); } };
 { const d = WebGL2RenderingContext.prototype, o = d.drawArrays; d.drawArrays = function () { if (!EX.off.gl) o.apply(this, arguments); };
   const c = CSSStyleDeclaration.prototype, p = c.setProperty; c.setProperty = function (k, v, i) { if ((k === "--u" && EX.off.u) || (k === "--ks" && EX.off.ks) || (k === "--chev" && EX.off.chev)) return; return p.call(this, k, v, i); }; }
 </script>"""
-SUBS = [  # switches for things set straight on styles
+SUBS = [
+ ('return `translate(${dx.toFixed(2)}px,${dy.toFixed(2)}px) scale(', 'if (EX.off.scale) return `translate(${dx.toFixed(2)}px,${dy.toFixed(2)}px)`; return `translate(${dx.toFixed(2)}px,${dy.toFixed(2)}px) scale('),  # switches for things set straight on styles
  ('art.style.borderRadius = (lerp(12, 18, G) / s)', 'if (!EX.off.rad) art.style.borderRadius = (lerp(12, 18, G) / s)'),
- ('clip.style.boxShadow = G < 1 ?', 'if (!EX.off.ring) clip.style.boxShadow = G < 1 ?'),
+ ('const ds = redraw(', 'const ds = EX.off.cov ? 0 : redraw('),
  ('wrap.style.height = (playY +', 'if (!EX.off.height) wrap.style.height = (playY +'),
  ('XR.style.color = P >= 1', 'if (!EX.off.chev) XR.style.color = P >= 1'),
 ]

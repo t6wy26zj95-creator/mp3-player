@@ -59,7 +59,7 @@
     } else if (mode === "poses") {                                     // held still at exact points of the way, photographed
       const ps = (q.get("p") || "0,.05,.12,.19,.21,.3,.45,.6,.8,.95,1").split(",").map(Number);
       XP.open(); cancelAnimationFrame(XP._st.raf); await sleep(300);
-      for (const p of ps) { XP._render(p); await sleep(500); await post("/shot", { name: `${q.get("name") || "pose"}-${p}` }); }
+      for (const p of ps) { XP._render(p); await sleep(300); XP._render(p); await sleep(300); await post("/shot", { name: `${q.get("name") || "pose"}-${p}` }); }
       await post("/result", { name: q.get("name") + "-poses", ok: 1 });
     } else if (mode === "loop") {                                      // keep moving, for a profiler
       EX.set(q.get("v") || "base"); await post("/result", { name: "loop-start", ok: 1 });
