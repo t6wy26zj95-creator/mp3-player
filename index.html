@@ -1051,11 +1051,6 @@ html.tb .tb-screen{display:block;position:fixed;z-index:0;left:50%;transform:tra
   top:var(--tb-top,320px);bottom:calc(var(--sb,0px) + 76px);--sb:max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px));
   transition:opacity var(--t-n) var(--ease)}
 html.tb.tb-big .tb-screen{opacity:0;pointer-events:none}
-/* the small player in the trial: same sizes as always, but more room between the glass edge and what's inside it
-   (Nick: the panel felt too close to its contents) */
-html.tb #player-main,html.tb #controls-main{--inset:22px}
-html.tb #player-main{margin-top:10px}
-html.tb #controls-main{margin-bottom:10px}
 .tb-head{position:relative;display:flex;align-items:center;justify-content:space-between;height:44px;margin:0 2px;opacity:0;transition:opacity var(--t-n) var(--ease)}
 .tb-head h2{margin:0;font:700 26px -apple-system,system-ui,sans-serif;letter-spacing:-.3px;color:#fff;text-shadow:0 1px 12px rgba(0,0,0,.25)}
 html.tb .tb-screen.sec .tb-head{opacity:1}
@@ -1309,7 +1304,7 @@ const TG = (() => { const w = window.Telegram && window.Telegram.WebApp; return 
 const tgAt = v => { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } };
 /* Bot library: inside Telegram the songs are the ones you sent the bot, listed and streamed by your server.
    In the browser / home-screen app nothing changes: songs come from the phone's file picker. */
-const APP_VERSION = "v0.33";
+const APP_VERSION = "v0.34";
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("set-ver");if(!v)return;v.textContent="MacawP3 "+APP_VERSION+" · web";
   // inside the native iPhone app (its hidden web player): 3 taps on this line switch back to the native player
   if(window.MACAW_APP&&window.MACAW_APP.native&&window.webkit&&window.webkit.messageHandlers.macaw){v.setAttribute("role","button");let n=0,t=0,x=0,y=0;v.addEventListener("pointerdown",e=>{x=e.clientX;y=e.clientY;});v.addEventListener("pointerup",e=>{if(Math.abs(e.clientX-x)>12||Math.abs(e.clientY-y)>12)return;const now=Date.now();n=now-t<600?n+1:1;t=now;if(n>=3){n=0;try{window.webkit.messageHandlers.macaw.postMessage({cmd:"native"});}catch(e){}}});}});                                        // shown while loading: tells which copy of the player is running
