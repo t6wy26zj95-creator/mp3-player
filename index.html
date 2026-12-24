@@ -642,10 +642,11 @@ html.bubble .player-wrapper :is(.playlist-container,.queue-container,.albums-gri
    buttons as the small cover's glow does at rest (drawn over them it tinted the small title until the very last frame,
    then let go: the title brightened with a click). Whatever of them isn't showing is at .001 then. */
 .player-wrapper.xp-anim>#player-main,.player-wrapper.xp-anim>#controls-main,.player-wrapper.xp-anim>#footer-main{z-index:4}
-.player-wrapper.xp-anim #album-art-box{box-shadow:none}   /* the big cover's shadow is the one shown while it moves (see render) */
+.player-wrapper.xp-anim #album-art-box.xp-away{box-shadow:none}   /* the big cover's shadow is the one shown once it has taken over (see render).
+   Not simply whenever it may move: held at the very start of a drag the small cover is the one shown, and it lost its shadow and outline */
 /* while the player opens / closes, the buttons follow the motion exactly: their own press / fade easing would make them
    lag a beat behind (and the small and big ones show at once) */
-.player-wrapper.xp-anim .player-btn{transition:none}
+.player-wrapper.xp-anim .player-btn,.player-wrapper.xp-lay .xp .player-btn{transition:none}   /* xp-lay: from the touch on, or the big ones, just laid out under the finger, faded away in view */
 /* the small title and artist travel with the big ones: their box must not clip them (that cut them off, the name seemed
    to vanish for a moment). Always, not only while moving: switching it at the end changed the text's glow in the last
    frame. min-width keeps the layout exactly as it is */
@@ -1220,7 +1221,7 @@ const TG = (() => { const w = window.Telegram && window.Telegram.WebApp; return 
 const tgAt = v => { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } };
 /* Bot library: inside Telegram the songs are the ones you sent the bot, listed and streamed by your server.
    In the browser / home-screen app nothing changes: songs come from the phone's file picker. */
-const APP_VERSION = "v0.29";
+const APP_VERSION = "v0.30";
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("set-ver");if(!v)return;v.textContent="MacawP3 "+APP_VERSION+" · web";
   // inside the native iPhone app (its hidden web player): 3 taps on this line switch back to the native player
   if(window.MACAW_APP&&window.MACAW_APP.native&&window.webkit&&window.webkit.messageHandlers.macaw){v.setAttribute("role","button");let n=0,t=0,x=0,y=0;v.addEventListener("pointerdown",e=>{x=e.clientX;y=e.clientY;});v.addEventListener("pointerup",e=>{if(Math.abs(e.clientX-x)>12||Math.abs(e.clientY-y)>12)return;const now=Date.now();n=now-t<600?n+1:1;t=now;if(n>=3){n=0;try{window.webkit.messageHandlers.macaw.postMessage({cmd:"native"});}catch(e){}}});}});                                        // shown while loading: tells which copy of the player is running
@@ -4907,6 +4908,16 @@ XP = (() => {
     o.n = 0; return o.v = exact || !o.v || Math.abs(e) < tol ? v : Math.min(1, v * Math.exp(Math.sign(e) * tol * .9));
   };
   const drawn = { art: {} };
+  function coverEdge(ds, G) {
+    art.style.borderRadius = (lerp(12, 18, G) / ds).toFixed(2) + "px";
+    art.style.setProperty("--u", (lerp(1, 1.6, G) / ds).toFixed(4));   // glass details: identical to the small cover at p = 0
+    clip.style.boxShadow = G < 1 ? `0 0 0 ${(.5 / ds).toFixed(3)}px rgba(0,0,0,${(.45 * (1 - G)).toFixed(3)})` : "";
+  }
+  function exactEdges() {                                            // the finger holds still partway: everything at its exact size
+    if (!st.m || !st.looks) return;
+    if (drawn.art.v !== drawn.s) { drawn.art.v = drawn.s; drawn.art.n = 0; coverEdge(drawn.s, drawn.G); }
+    st.m.pairs.forEach(q => { if (q.ks && q.ks.v !== q.kw) { q.ks.v = q.kw; q.ks.n = 0; q.x.style.setProperty("--ks", q.kw.toFixed(3)); } });
+  }
   const breathK = el => el.classList.contains("player-btn") && !el.classList.contains("xp-tog") ? 1 + (el._bp || 0) * (el.id === "play-btn" ? .06 : .035) : 1;
   function render(p) {
     const m = st.m; if (!m) return;
@@ -4919,17 +4930,15 @@ XP = (() => {
        still last frame was a visible change in a detailed cover. Only the small cover's picture fades (above the big
        one, its own shadow off while it moves), so nothing doubles. */
     artBox.style.opacity = P > 0 ? Math.max(.001, 1 - P / .04).toFixed(3) : ""; art.style.opacity = P > 0 ? "" : ".001";
+    if (st.away !== P > 0) { st.away = P > 0; artBox.classList.toggle("xp-away", st.away); }
     /* the big cover, scaled down onto the small one at p = 0 */
     const G = grow(P);
     const size = lerp(m.aw, st.S, G), curX = lerp(m.ax, m.sx, G), curY = lerp(m.ay, m.sy, G);
     if (st.an) st.an.currentTime = P * 1000; else art.style.transform = artPose(P);
     const s = size / st.S;
-    const ds = redraw(drawn.art, s, .06, P === 0 || P === 1, 6);
-    if (ds) {
-      art.style.borderRadius = (lerp(12, 18, G) / ds).toFixed(2) + "px";
-      art.style.setProperty("--u", (lerp(1, 1.6, G) / ds).toFixed(4));   // glass details: identical to the small cover at p = 0
-      clip.style.boxShadow = G < 1 ? `0 0 0 ${(.5 / ds).toFixed(3)}px rgba(0,0,0,${(.45 * (1 - G)).toFixed(3)})` : "";
-    }
+    /* under the finger the motion is slow and watched closely: the size is kept closer there */
+    const held = !!(g && g.started), ds = redraw(drawn.art, s, held ? .02 : .06, P === 0 || P === 1, held ? 2 : 6);
+    drawn.s = s; drawn.G = G; if (ds) coverEdge(ds, G);
     /* its shadow: the small cover's own at p = 0 (in its px), the big one's open, cross-faded (both drawn once), so nothing
        darkens or jumps at the hand-over; the small cover's thin dark outline goes with the corner */
     if (st.looks) { setOp(sh1, Math.max(.001, G)); sh0.style.opacity = (1 - G).toFixed(3); }
@@ -5060,7 +5069,7 @@ XP = (() => {
         bow(q, X, Y, kx, ky, Pt, dx - (q.x1[0] + TX + (u - .5) * q.xw), dyy - (q.x1[1] + TY));
       } else q.x.style.transform = mv(X - q.x1[0], Y - q.x1[1], kx * bx, ky * bx);
       if (q.x.classList.contains("player-btn")) {                    // (up to the hand-over the big button isn't seen: it waits, drawn for the size it will have there)
-        const ks = redraw(q.ks = q.ks || {}, P > 0 && P < 1 ? Math.max(.05, lerp(1, q.r, Math.max(hc, HAND * HAND)) / q.r) : 1, .07, P === 0 || P === 1, q.c === playBtn ? 8 : 10);
+        const want = q.kw = P > 0 && P < 1 ? Math.max(.05, lerp(1, q.r, Math.max(hc, HAND * HAND)) / q.r) : 1, ks = redraw(q.ks = q.ks || {}, want, held ? .03 : .07, P === 0 || P === 1, q.c === playBtn ? 8 : 10);
         if (ks) q.x.style.setProperty("--ks", ks.toFixed(3));
       }
       if (q.icon && q.ik !== 1) q.icon.style.transform = P > 0 && P < 1 ? `scale(${lerp(q.ik, 1, hc).toFixed(4)})` : "";   // icons match the small ones' size at first
@@ -5274,7 +5283,7 @@ XP = (() => {
        than 8 px) and past the compact end it simply stops */
     const raw = g.p0 + (ev.clientY - g.y0) / g.travel, p = clamp01(raw);
     st.over = raw > 1 ? 8 * (1 - Math.exp(-(raw - 1) * g.travel / 60)) : 0;
-    st.p = p; render(p);
+    st.p = p; render(p); clearTimeout(st.still); st.still = setTimeout(() => { if (g && g.started && !st.raf) exactEdges(); }, 60);
     const now = performance.now(); g.samples.push([now, p]); while (g.samples.length > 2 && now - g.samples[0][0] > 90) g.samples.shift();
   });
   const gEnd = ev => {
