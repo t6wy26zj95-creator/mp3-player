@@ -41,6 +41,21 @@
       for (const n of names) { const g = i => ({ frames: +avg(R[n].map(x => x[i].n)).toFixed(1), prep: +med(R[n].map(x => x[i].prep)).toFixed(1), max: +med(R[n].map(x => x[i].max)).toFixed(1), slow: +avg(R[n].map(x => x[i].slow)).toFixed(1), d: R[n][0][i].d.slice(0, 40) });
         out[n] = { open: g(0), close: g(1) }; }
       await post("/result", { name: q.get("name") || "ab", info, out });
+    } else if (mode === "step") {                                      // exact steps of the way, one per frame: time and processor use per frame, by process
+      const F = +(q.get("f") || 16), names = q.get("v").split(","), R = {}, frame = () => new Promise(r => requestAnimationFrame(r));
+      const cpu = async () => JSON.parse(await post("/cpu", {})), dot = document.createElement("div");
+      dot.style.cssText = "position:fixed;left:0;top:300px;width:9px;height:9px;background:#fff;will-change:transform;z-index:99"; document.body.appendChild(dot);
+      XP.open(); cancelAnimationFrame(XP._st.raf); XP._render(0); await sleep(400);
+      for (let r = 0; r < W; r++) for (const n of names) {
+        EX.set(n); const still = EX.off.still, at = still ? () => {} : XP._render; at(0); await sleep(300); for (let i = 0; i < 3; i++) await frame();
+        const c0 = await cpu(), a = performance.now();
+        for (let i = 0; i <= 2 * F; i++) { const x = i <= F ? i / F : 2 - i / F; dot.style.transform = `translateX(${x * 300}px)`; at(x * x * (3 - 2 * x)); await frame(); }
+        await frame(); const b = performance.now(), c1 = await cpu(), o = { ms: (b - a) / (2 * F + 1) };
+        for (const k in c1) o[k] = ((c1[k] - (c0[k] || 0)) * 1000) / (2 * F + 1);
+        (R[n] = R[n] || []).push(o);
+      }
+      const out = {}; for (const n of names) { out[n] = {}; const ks = new Set(R[n].flatMap(Object.keys)); for (const k of ks) out[n][k] = R[n].map(o => +(o[k] || 0).toFixed(1)); }
+      await post("/result", { name: q.get("name") || "step", info, step: out });
     } else if (mode === "poses") {                                     // held still at exact points of the way, photographed
       const ps = (q.get("p") || "0,.05,.12,.19,.21,.3,.45,.6,.8,.95,1").split(",").map(Number);
       XP.open(); cancelAnimationFrame(XP._st.raf); await sleep(300);

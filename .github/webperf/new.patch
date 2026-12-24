@@ -1,0 +1,38 @@
+diff --git a/index.html b/index.html
+index 663a9c1..84f28ca 100644
+--- a/index.html
++++ b/index.html
+@@ -702,7 +702,8 @@ html.bubble .player-wrapper :is(.playlist-container,.queue-container,.albums-gri
+ .xp-artist::after{content:" ›";position:absolute;left:100%;top:0;white-space:pre;opacity:calc(var(--chev,0) * .5);pointer-events:none}
+ .xp-scrub{margin-top:24px}
+ /* while the player opens / closes the playback line is drawn here instead: it bends like a string being carried */
+-.xp-bow{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;display:none}
++.xp-bow{position:absolute;left:0;top:0;width:1px;height:60px;overflow:hidden;   /* Speed: only as large as the line and its glow (see bow): its glow's area was 6000 px square, worked out again every frame */
++  pointer-events:none;display:none}
+ .xp-bow.on{display:block}
+ .xp-bow path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+ .xp-bow .bow-bg{stroke:rgba(255,255,255,.15)}
+@@ -1104,7 +1105,7 @@ html:not(.desk-float) .floating-customizer:not(.active){visibility:hidden;transi
+       <div class="xp-meta" id="xp-meta"><div class="xp-title" id="xp-title"></div><div class="xp-sub"><span class="xp-artist" id="xp-artist"></span><span id="xp-album"></span><span class="xp-fx" id="xp-fx"></span></div></div>
+       <div class="xp-scrub" id="xp-scrub">
+         <div class="custom-range-slider" id="xp-progress"><div class="slider-fill"></div><div class="slider-thumb"></div></div>
+-        <svg class="xp-bow" id="xp-bow" aria-hidden="true"><defs><filter id="bow-glow" filterUnits="userSpaceOnUse" x="-3000" y="-3000" width="6000" height="6000"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feComponentTransfer><feFuncA type="linear" slope=".8"/></feComponentTransfer><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><path class="bow-bg"/><path class="bow-fill" filter="url(#bow-glow)"/></svg>
++        <svg class="xp-bow" id="xp-bow" aria-hidden="true"><defs><filter id="bow-glow" filterUnits="userSpaceOnUse" x="0" y="0" width="600" height="60"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feComponentTransfer><feFuncA type="linear" slope=".8"/></feComponentTransfer><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><path class="bow-bg"/><path class="bow-fill" filter="url(#bow-glow)"/></svg>
+         <div class="xp-times"><span id="xp-cur">0:00</span><span id="xp-left">-0:00</span></div>
+       </div>
+       <div class="xp-ctrls" id="xp-ctrls">
+@@ -4724,8 +4725,13 @@ XP = (() => {
+     const sn = Math.sin(Math.PI * P), env = sn * sn, A = -BOW_A * env, W = 3 * env, ph = P * 2.2;   // carried downwards, its middle trails behind (upwards)
+     const dy = t => 4 * t * (1 - t) * (A + W * Math.sin(2 * Math.PI * (1.3 * t - ph)));
+     const f = parseFloat(xpFill.style.width) / 100 || 0, N = 28, sw = (st.m.barH || xpBar.offsetHeight) * ky, r = sw / 2;
++    /* the drawing itself is a small strip round the line (12 px either side, 30 above and below: the bend and the glow), carried
++       along by whole screen pixels; the line is drawn inside it at its exact spot */
++    const dp = devicePixelRatio || 1, bx = Math.round((x0 - 12) * dp) / dp, by = Math.round((y0 - 30) * dp) / dp, lx = x0 - bx, ly = y0 - by, bw = Math.ceil(q.xw) + 26;
++    if (BOW._w !== bw) { BOW._w = bw; BOW.style.width = bw + "px"; BOW.querySelector("filter").setAttribute("width", bw); }
++    BOW.style.transform = `translate(${bx.toFixed(3)}px,${by.toFixed(3)}px)`;
+     /* drawn between the round ends, not past them: the line is exactly as long as the bar it stands in for */
+-    const path = (a, b) => { let d = ""; const n = Math.max(1, Math.round(N * (b - a))); for (let i = 0; i <= n; i++) { const t = a + (b - a) * i / n, x = Math.min(x0 + L - r, Math.max(x0 + r, x0 + L * t)); d += (i ? "L" : "M") + x.toFixed(2) + "," + (y0 + dy(t)).toFixed(2); } return d; };
++    const path = (a, b) => { let d = ""; const n = Math.max(1, Math.round(N * (b - a))); for (let i = 0; i <= n; i++) { const t = a + (b - a) * i / n, x = Math.min(lx + L - r, Math.max(lx + r, lx + L * t)); d += (i ? "L" : "M") + x.toFixed(2) + "," + (ly + dy(t)).toFixed(2); } return d; };
+     bowBg.setAttribute("d", path(0, 1)); bowFill.setAttribute("d", f > .002 ? path(0, f) : "");
+     bowBg.style.strokeWidth = bowFill.style.strokeWidth = sw.toFixed(2);
+     q.thumb.style.transform = `translate(calc(-50% + ${ox.toFixed(3)}px),calc(-50% + ${(oy + dy(f)).toFixed(3)}px))`;   // the dot rides the string
