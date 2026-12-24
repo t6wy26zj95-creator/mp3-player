@@ -46,4 +46,4 @@ class H(http.server.BaseHTTPRequestHandler):
         elif self.path == "/result": json.dump(o, open(f"{OUT}/{os.path.basename(o['name'])}.json", "w")); print("RESULT", o["name"], flush=True)
         else: print("LOG", json.dumps(o)[:600], flush=True)
         self.out(b"ok")
-http.server.ThreadingHTTPServer(("127.0.0.1", 8123), H).serve_forever()
+http.server.ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("PORT", 8123))), H).serve_forever()
