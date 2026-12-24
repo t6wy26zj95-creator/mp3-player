@@ -1,0 +1,48 @@
+# Measures the web player's big-player motion in the iPhone simulator's own Safari engine (the one Telegram uses on an
+# iPhone): how long frames take, what the engine spends them on, and pictures of the motion. Nothing here is released.
+name: Web motion check
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/webperf/**", ".github/workflows/webperf.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: webperf-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  measure:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Pick Xcode and an iPhone
+        run: |
+          x=$(ls -d /Applications/Xcode_27*.app /Applications/Xcode_26*.app /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          y=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1); sudo xcode-select -s "${y:-$x}/Contents/Developer"; xcodebuild -version
+          sysctl -n hw.ncpu machdep.cpu.brand_string
+          id=$(xcrun simctl list devices available -j | python3 -c '
+          import json,re,sys
+          d=json.load(sys.stdin)["devices"]; c=[]
+          for rt,l in d.items():
+              m=re.search(r"iOS-(\d+)-(\d+)",rt)
+              if m: c+=[((int(m[1]),int(m[2])),int(x["name"].split()[1]),x["udid"],x["name"],rt) for x in l if re.fullmatch(r"iPhone \d+ Pro",x["name"])]
+          c.sort(); print(c[-1][3],c[-1][4],file=sys.stderr); print(c[-1][2])')
+          echo "SIM=$id" >> $GITHUB_ENV
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
+          curl -fsSL --retry 3 -o jsm.js https://cdn.jsdelivr.net/gh/aadsm/jsmediatags@v3.9.5/dist/jsmediatags.min.js
+      - name: Run
+        timeout-minutes: 24
+        run: bash .github/webperf/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: webperf, path: out }
+      - name: Publish the numbers
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release delete web-motion-check --cleanup-tag --yes || true
+          cd out && zip -qr ../webperf.zip . && cd ..
+          gh release create web-motion-check webperf.zip --target "${{ github.sha }}" --prerelease --title "Web motion check (test numbers, not a build)" --notes "Measurements from the iPhone simulator for ${{ github.sha }}."
