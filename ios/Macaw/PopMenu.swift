@@ -120,6 +120,14 @@ struct PopMenu: View {
                     model.toast("Removed from \(p.name)")
                 }
             }
+            if Telegram.shared.canDelete(t) {
+                sep
+                item("Delete song", SVGIcon.trash, danger: true) {
+                    ui.confirm = UIState.Confirm(text: "Delete \u{201C}\(t.title)\u{201D}? It\u{2019}s removed from your library on every device and won\u{2019}t come back when songs are restored.") {
+                        Task { await Telegram.shared.delete([t]) }
+                    }
+                }
+            }
         }
     }
 
@@ -163,6 +171,14 @@ struct PopMenu: View {
             if model.tileCovers["a:" + a.name] != nil { item("Use the album's cover", SVGIcon.undo) { model.setTileCover(tile.key, jpeg: nil) } }
             sep
             item("Hide album", SVGIcon.trash, danger: true) { model.hideAlbum(a.name) }
+            let mine = a.tracks.filter { Telegram.shared.canDelete($0) }
+            if !mine.isEmpty {
+                item("Delete album", SVGIcon.trash, danger: true) {
+                    ui.confirm = UIState.Confirm(text: "Delete \u{201C}\(a.name)\u{201D} (\(mine.count) song\(mine.count == 1 ? "" : "s"))? The songs are removed from your library on every device and won\u{2019}t come back when songs are restored.") {
+                        Task { await Telegram.shared.delete(mine) }
+                    }
+                }
+            }
         }
     }
 

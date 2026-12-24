@@ -160,6 +160,44 @@ final class Telegram {
         status = "The link expired. Tap Link to try again"
     }
 
+    // MARK: deleting songs (song menu: Delete song · album menu: Delete album), same as the web player's deleteSongs
+
+    /// A song from the bot that can be deleted here (the app is linked and the song is in the Telegram folder).
+    func canDelete(_ t: Track) -> Bool { !key.isEmpty && t.botId != nil && t.path.hasPrefix("Telegram/") }
+
+    /// Deletes each song on your music server (DELETE /api/track/<id>), which remembers it as removed: a restore never
+    /// brings it back and every linked device deletes its copy. Then the file leaves this phone too.
+    func delete(_ list: [Track]) async {
+        let list = list.filter(canDelete)
+        guard !list.isEmpty else { return }
+        var gone: [Track] = [], fail = ""
+        for t in list {
+            guard let id = t.botId, let url = URL(string: API_BASE + "/api/track/" + (id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id)) else { continue }
+            var r = URLRequest(url: url, timeoutInterval: 15); r.httpMethod = "DELETE"; r.setValue(key, forHTTPHeaderField: "X-App-Key")
+            do {
+                let (data, resp) = try await URLSession.shared.data(for: r)
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                let err = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["error"] as? String
+                if (200..<300).contains(code) || err == "no such song" { gone.append(t) }      // "no such song": already gone on the server
+                else { fail = err ?? "HTTP \(code)" }
+            } catch { fail = "couldn\u{2019}t reach your music server" }
+        }
+        let model = AppModel.shared, player = Player.shared
+        if !gone.isEmpty {
+            if let k = player.currentKey, gone.contains(where: { $0.key == k }), gone.count < model.tracks.count { player.next() }   // the playing song goes: move on as Next would
+            for t in gone {
+                Library.shared.deleteDownloaded(t.path)
+                if let id = t.botId { done[id] = nil }
+            }
+            Store.shared.setJSON("tgDone", done)
+            version = -1
+            Haptics.medium()
+            await model.scan()
+        }
+        if !fail.isEmpty { model.toast(gone.isEmpty ? "Couldn\u{2019}t delete: \(fail)" : "Deleted \(gone.count) of \(list.count) songs. The rest: \(fail)") }
+        else { model.toast(gone.count == 1 ? "Deleted \u{201C}\(gone[0].title)\u{201D}" : "Deleted \(gone.count) songs") }
+    }
+
     // MARK: the bot library
 
     static func normKey(_ artist: String, _ title: String) -> String {

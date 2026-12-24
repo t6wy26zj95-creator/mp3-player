@@ -1204,7 +1204,7 @@ const TG = (() => { const w = window.Telegram && window.Telegram.WebApp; return 
 const tgAt = v => { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } };
 /* Bot library: inside Telegram the songs are the ones you sent the bot, listed and streamed by your server.
    In the browser / home-screen app nothing changes: songs come from the phone's file picker. */
-const APP_VERSION = "v0.27";
+const APP_VERSION = "v0.28";
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("set-ver");if(!v)return;v.textContent="MacawP3 "+APP_VERSION+" · web";
   // inside the native iPhone app (its hidden web player): 3 taps on this line switch back to the native player
   if(window.MACAW_APP&&window.MACAW_APP.native&&window.webkit&&window.webkit.messageHandlers.macaw){v.setAttribute("role","button");let n=0,t=0,x=0,y=0;v.addEventListener("pointerdown",e=>{x=e.clientX;y=e.clientY;});v.addEventListener("pointerup",e=>{if(Math.abs(e.clientX-x)>12||Math.abs(e.clientY-y)>12)return;const now=Date.now();n=now-t<600?n+1:1;t=now;if(n>=3){n=0;try{window.webkit.messageHandlers.macaw.postMessage({cmd:"native"});}catch(e){}}});}});                                        // shown while loading: tells which copy of the player is running
@@ -2338,7 +2338,55 @@ function songMenu(t, row) {
     const rm = hk != null ? item(`Remove from ${here.name}`, ICON_REMOVE, () => {
       plPopClose(); here.keys = here.keys.filter(x => x !== hk); delete here.sig[hk]; haptic("light"); savePl(); toast(`Removed from ${here.name}`);
     }, "danger") : null;
+    if (songSid(t)) { sep(); item("Delete song", ICON_REMOVE, () => { plPopClose(); askDelete([t], `Delete “${t.title}”? It's removed from your library on every device and won't come back when songs are restored.`); }, "danger"); }
   });
+}
+/* Deleting songs (song menu: Delete song · album menu: Delete album). Only songs from the bot: each is deleted on your
+   music server (DELETE /api/track), which remembers it as removed, so a restore never brings it back and every linked
+   device deletes its downloaded copy. Songs you added to the app yourself aren't offered here. */
+const songSid = t => (t && t.remote && (botMode ? t.remote.id : NAT && TGL.key && t.remote.nat && t.remote.nat.startsWith("Telegram/") ? t.remote.sid : null)) || null;
+function askDelete(list, q) {
+  list = list.filter(songSid); if (!list.length) return;
+  const go = ok => { if (ok) deleteSongs(list); };
+  if (tgAt("6.2")) TG.showConfirm(q, go); else go(confirm(q));
+}
+async function deleteSongs(list) {
+  const gone = new Set(); let fail = "";
+  for (const t of list) {
+    try {
+      const r = await fetchT(API_BASE + "/api/track/" + encodeURIComponent(songSid(t)), { method: "DELETE", headers: apiHeaders() });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok || j.error === "no such song") gone.add(t);              // "no such song": already gone on the server
+      else fail = j.error || "HTTP " + r.status;
+    } catch (e) { fail = e && e.name === "AbortError" ? "no answer from your music server" : "couldn't reach your music server"; }
+  }
+  if (gone.size) { dropSongs(gone); haptic("medium"); }
+  if (fail) toast(gone.size ? `Deleted ${gone.size} of ${list.length} songs. The rest: ${fail}` : `Couldn't delete: ${fail}`);
+  else toast(gone.size === 1 ? `Deleted “${[...gone][0].title}”` : `Deleted ${gone.size} songs`);
+}
+function dropSongs(gone) {                                           // take deleted songs out of this device straight away
+  const ids = new Set([...gone].map(t => t.id)), cur = ids.has(curId), wasOn = cur && !audio.paused;
+  let nxt = null, from = "context";
+  if (cur) {                                                         // the playing song goes: move on as Next would
+    const q = queue.find(e => !ids.has(e.id));
+    if (q) { nxt = q.id; from = "queue"; } else nxt = (ctx ? ctxUpcoming() : []).find(id => !ids.has(id)) ?? null;
+  }
+  for (const [rid, t] of lib.byRid) if (gone.has(t)) lib.byRid.delete(rid);
+  tracks = tracks.filter(t => !gone.has(t)); queue = queue.filter(e => !ids.has(e.id)); history = history.filter(h => !ids.has(h.id));
+  if (NAT && !botMode) {                                             // the downloaded file goes too
+    for (const t of gone) { natSend({ cmd: "delete", n: t.remote.nat }); if (t.remote.sid) delete TGL.done[t.remote.sid]; }
+    store.set("tgDone", JSON.stringify(TGL.done)); TGL.version = -1; tgLinkUI();
+  }
+  scheduleResolve();
+  if (cur) {
+    if (nxt != null) { if (from === "queue") queue = queue.filter(e => e.id !== nxt); playId(nxt, from, { autoplay: wasOn }); }
+    else { pauseTrack(); if (tracks.length) loadTrack(tracks[0].id, false); }
+  }
+  if (!tracks.length) libUI("empty"); else libRenderSoon();
+  if (queueShown()) renderQueue();
+  queueChanged();
+  if (XP) XP.sync();
+  if (botMode) setTimeout(syncLibrary, 500); else setTimeout(tgSync, 500);
 }
 function deletePlaylist(p) {
   const go = ok => { if (!ok) return; playlists = playlists.filter(x => x !== p); delete tileCovers[PL + p.id]; store.set("tileCovers", JSON.stringify(tileCovers)); savePl(); toast("Playlist deleted"); };
@@ -2360,6 +2408,9 @@ function tileMenu(card, key) {                                       // All Trac
       });
     });
     if (!all) { sep(); item(pl ? "Delete playlist" : "Hide album", ICON_REMOVE, () => { plPopClose(); if (pl) deletePlaylist(pl); else hideAlbum(card, key); }, "danger"); }
+    const mine = !all && !pl ? tracks.filter(t => t.album === key && songSid(t)) : [];
+    if (mine.length) item("Delete album", ICON_REMOVE, () => { plPopClose();
+      askDelete(mine, `Delete “${key}” (${mine.length} song${mine.length === 1 ? "" : "s"})? The songs are removed from your library on every device and won't come back when songs are restored.`); }, "danger");
   });
 }
 /* Choosing a cover: the picture opens in a square frame; drag it to move it, pinch (or the slider, or the mouse wheel) to
