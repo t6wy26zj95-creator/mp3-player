@@ -1051,6 +1051,20 @@ html.tb .tb-screen{display:block;position:fixed;z-index:0;left:50%;transform:tra
   top:var(--tb-top,320px);bottom:calc(var(--sb,0px) + 76px);--sb:max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px));
   transition:opacity var(--t-n) var(--ease)}
 html.tb.tb-big .tb-screen{opacity:0;pointer-events:none}
+/* the small player a size up in the trial (Nick: "tiny" once the tabs left it): same layout, cover 84 instead of 66, buttons
+   40 instead of 34, bigger title; the cover stays centred over the three buttons (--cw/--art-x) and its glows grow with it */
+html.tb{--cw:134px;--art-x:25px}
+html.tb .player-wrapper .album-art{width:84px;height:84px}
+html.tb #art-bloom{left:calc(var(--inset) + var(--art-x) - 136px);top:-134px;width:356px;height:356px}
+html.tb #art-light{left:calc(var(--inset) + var(--art-x) - 72px);top:-70px;width:229px;height:229px}
+html.tb #player-main{gap:20px}
+html.tb #player-main .track-title{font-size:19px}
+html.tb #player-main .track-artist{font-size:15px}
+html.tb #player-main .artist-row{margin-top:3px}
+html.tb .controls-cluster{gap:7px}
+html.tb .controls-cluster .player-btn{width:40px;height:40px}
+html.tb .controls-cluster .player-btn svg{width:16px;height:16px}
+html.tb #controls-main{font-size:12px;gap:11px;margin-top:6px}
 .tb-head{position:relative;display:flex;align-items:center;justify-content:space-between;height:44px;margin:0 2px;opacity:0;transition:opacity var(--t-n) var(--ease)}
 .tb-head h2{margin:0;font:700 26px -apple-system,system-ui,sans-serif;letter-spacing:-.3px;color:#fff;text-shadow:0 1px 12px rgba(0,0,0,.25)}
 html.tb .tb-screen.sec .tb-head{opacity:1}
@@ -1304,7 +1318,7 @@ const TG = (() => { const w = window.Telegram && window.Telegram.WebApp; return 
 const tgAt = v => { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } };
 /* Bot library: inside Telegram the songs are the ones you sent the bot, listed and streamed by your server.
    In the browser / home-screen app nothing changes: songs come from the phone's file picker. */
-const APP_VERSION = "v0.31";
+const APP_VERSION = "v0.32";
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("set-ver");if(!v)return;v.textContent="MacawP3 "+APP_VERSION+" · web";
   // inside the native iPhone app (its hidden web player): 3 taps on this line switch back to the native player
   if(window.MACAW_APP&&window.MACAW_APP.native&&window.webkit&&window.webkit.messageHandlers.macaw){v.setAttribute("role","button");let n=0,t=0,x=0,y=0;v.addEventListener("pointerdown",e=>{x=e.clientX;y=e.clientY;});v.addEventListener("pointerup",e=>{if(Math.abs(e.clientX-x)>12||Math.abs(e.clientY-y)>12)return;const now=Date.now();n=now-t<600?n+1:1;t=now;if(n>=3){n=0;try{window.webkit.messageHandlers.macaw.postMessage({cmd:"native"});}catch(e){}}});}});                                        // shown while loading: tells which copy of the player is running
