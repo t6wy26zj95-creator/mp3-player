@@ -305,7 +305,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 fs.mkdirSync(AUDIO, { recursive: true }); fs.mkdirSync(COVERS, { recursive: true });
 
 /* ---------- data: one JSON file ---------- */
-let db = { owner: null, users: {}, invites: {}, appKeys: {}, offset: 0, version: 1, secret: crypto.randomBytes(24).toString("hex"), tracks: [], removed: {}, restored: {} };
+let db = { owner: null, users: {}, invites: {}, appKeys: {}, offset: 0, version: 1, secret: crypto.randomBytes(24).toString("hex"), tracks: [], removed: {}, restored: {}, autoRestored: {} };
 try { db = { ...db, ...JSON.parse(fs.readFileSync(DB_FILE, "utf8")) }; } catch {}
 let saveT = null;
 function save(now) {
@@ -425,7 +425,7 @@ function audioOf(m) {
 }
 async function setCommands() {
   const base = [{ command: "start", description: "Open the player" }, { command: "remove", description: "Reply to a song to remove it" }, { command: "stats", description: "Library size" },
-    { command: "restore", description: "Bring back every song you ever sent here" }];
+    { command: "restore", description: "Bring back songs sent here before (runs by itself on Start)" }];
   await tg("setMyCommands", { commands: base }).catch(() => {});
   if (db.owner) await tg("setMyCommands", { commands: [...base, { command: "invite", description: "Invite a friend" }, { command: "users", description: "Who has access" }],
     scope: { type: "chat", chat_id: db.owner } }).catch(() => {});
@@ -440,7 +440,7 @@ async function onMessage(m) {
   if (start && start[1] && start[1].startsWith("app_")) return linkApp(m, start[1].slice(4));
   if (start && !isMember(uid) && start[1]) return joinWithInvite(m, start[1]);
   if (!isMember(uid)) { if (text || audioOf(m)) await reply(m, "This is a private music bot. To use it you need an invite link from its owner."); return; }
-  if (start) return welcome(m);
+  if (start) { await welcome(m); autoRestore(m); return; }
   if (/^\/remove\b/.test(text)) return removeCmd(m);
   if (/^\/stats\b/.test(text)) return stats(m);
   if (/^\/restore\b/.test(text)) { restore(m); return; }                // runs on its own: can take a while
@@ -554,7 +554,7 @@ async function welcome(m) {
   const n = songsOf(m.from.id);
   await say(m.chat.id, `Your music library 🎧\n\nSend or forward audio files here and they show up in the player (${n} song${n === 1 ? "" : "s"} so far).\n\nTo take a song out, reply /remove to it.` +
     (m.from.id === db.owner ? "\n\nTo let a friend in, send /invite. /users shows who has access." : "") +
-    (n === 0 && FINDER ? "\n\nSent me songs before? /restore brings them all back from this chat." : ""), openButton());
+    "", openButton());
 }
 async function joinWithInvite(m, code) {
   const inv = db.invites[code];
@@ -562,7 +562,7 @@ async function joinWithInvite(m, code) {
   delete db.invites[code];
   db.users[m.from.id] = { name: nameOf(m.from), username: m.from.username || "", joined: Date.now() };
   save(true); console.log("new member", m.from.id, nameOf(m.from));
-  await welcome(m);
+  await welcome(m); autoRestore(m);
   await say(db.owner, `${nameOf(m.from)}${m.from.username ? " (@" + m.from.username + ")" : ""} joined with your invite link.`);
 }
 async function invite(m) {
@@ -604,26 +604,36 @@ async function removeCmd(m) {
    can fetch messages by number: the finder container logs in as this bot (api_id/api_hash) and lists the audio messages.
    Each one is forwarded silently into the same chat (that's how the Bot API hands us its file), taken in, and the copy is
    deleted at once. Songs you took out with /remove stay out. Same songs = same ids, so the apps don't download them again. */
-const restoring = new Set();
-async function restore(m) {
+/* It runs by itself the first time someone presses Start (or joins with an invite) on this server, so a rebuilt server
+   just carries on. Silent when there's nothing to bring back. /restore runs it again by hand. */
+function autoRestore(m) {
   const uid = m.from.id;
-  if (restoring.has(uid)) return reply(m, "Already restoring your songs, hang on.");
-  if (!FINDER) return reply(m, "Restoring needs the server's Telegram API keys (api_id/api_hash). Without them, forward your songs to me again instead (select up to 100 at a time, then Forward).");
+  if (!FINDER || db.autoRestored[uid] || restoring.has(uid)) return;
+  restore(m, true).then(ok => { if (ok) { db.autoRestored[uid] = Date.now(); save(); } });
+}
+const restoring = new Set();
+async function restore(m, auto = false) {                                // true when it finished (found songs or found none)
+  const uid = m.from.id;
+  if (restoring.has(uid)) { if (!auto) await reply(m, "Already bringing your songs back, hang on."); return false; }
+  if (!FINDER) { await reply(m, "Bringing songs back needs the server's Telegram API keys (api_id/api_hash). Without them, forward your songs to me again instead (select up to 100 at a time, then Forward)."); return false; }
   restoring.add(uid);
   let note = null;
   const status = async text => {
     if (note) await tg("editMessageText", { chat_id: m.chat.id, message_id: note.message_id, text }).catch(() => {});
-    else note = await reply(m, text);
+    else note = await (auto ? say(m.chat.id, text) : reply(m, text));
   };
   try {
-    await status("Looking through our chat for your songs…");
+    if (!auto) await status("Looking through our chat for your songs…");
     let r;
     try { r = await finder("/scan", { upto: m.message_id, chat: uid }); } catch (e) { r = { code: 503, body: { error: "the finder container isn't running" } }; }
-    if (r.code !== 200) return status("Couldn't look through the chat: " + (r.body.error || "HTTP " + r.code));
+    if (r.code !== 200) {
+      await status((auto ? "I couldn't bring back your songs from before by myself: " : "Couldn't look through the chat: ") + (r.body.error || "HTTP " + r.code) + ". Send /restore to try again.");
+      return false;
+    }
     const removedMsgs = new Set(r.body.removed || []), done = db.restored[uid] || (db.restored[uid] = {});
     const todo = (r.body.songs || []).filter(x => !removedMsgs.has(x.id) && !done[x.id]);
-    if (!todo.length) return status(`Nothing new to restore. ${songsOf(uid)} song${songsOf(uid) === 1 ? "" : "s"} in your library.`);
-    await status(`Found ${todo.length} songs. Adding them (about ${Math.max(1, Math.round(todo.length * 2.5 / 60))} min)…`);
+    if (!todo.length) { if (!auto) await status(`Nothing new to bring back. ${songsOf(uid)} song${songsOf(uid) === 1 ? "" : "s"} in your library.`); return true; }
+    await status(`Bringing back your ${todo.length} song${todo.length === 1 ? "" : "s"} from this chat (about ${Math.max(1, Math.round(todo.length * 2.5 / 60))} min)…`);
     let added = 0, had = 0, failed = 0, i = 0;
     for (const x of todo) {
       i++;
@@ -635,18 +645,22 @@ async function restore(m) {
         }
         await tg("deleteMessage", { chat_id: uid, message_id: f.message_id }).catch(() => {});
         if (!audioOf(f)) { failed++; continue; }
-        const before = byId(trackKey(uid, audioOf(f).file_unique_id));
+        const key = trackKey(uid, audioOf(f).file_unique_id);
+        if (db.removed[key]) { done[x.id] = 1; save(); continue; }          // taken out on this server (player or /remove): stays out
+        const before = byId(key);
         const t = await addAudio(f, uid, undefined, { quiet: true, added: x.date ? x.date * 1000 : 0 });
         if (before) had++; else if (t) added++; else failed++;
         done[x.id] = 1; save();
       } catch (e) { failed++; console.error("restore", x.id, e.message); }
-      if (i % 20 === 0) await status(`Adding your songs… ${i} of ${todo.length}`);
+      if (i % 20 === 0) await status(`Bringing back your songs… ${i} of ${todo.length}`);
       await sleep(1200);                                                    // Telegram allows about one message a second per chat
     }
     await enqueue(async () => {});                                          // wait until every song's tags are read
-    await status(`Done: ${added} song${added === 1 ? "" : "s"} restored` + (had ? `, ${had} were already here` : "") + (failed ? `, ${failed} couldn't be taken` : "") +
+    await status(`Done: ${added} song${added === 1 ? "" : "s"} back` + (had ? `, ${had} were already here` : "") + (failed ? `, ${failed} couldn't be taken (send /restore to try those again)` : "") +
       `. ${songsOf(uid)} song${songsOf(uid) === 1 ? "" : "s"} in your library.`);
-  } finally { restoring.delete(uid); }
+    return true;
+  } catch (e) { console.error("restore", e.message); await status("Bringing your songs back stopped: " + e.message + ". Send /restore to carry on."); return false; }
+  finally { restoring.delete(uid); }
 }
 async function stats(m) {
   const mine = songsOf(m.from.id);
