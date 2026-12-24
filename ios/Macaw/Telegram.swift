@@ -202,14 +202,14 @@ final class Telegram {
             if j["same"] as? Bool == true { return }
             guard let list = j["tracks"] as? [[String: Any]] else { return }
             let token = j["token"] as? String ?? ""
-            try await apply(list, token: token)
+            try await apply(list, token: token, removed: Set(j["removed"] as? [String] ?? []))
             version = j["version"] as? Int ?? version
         } catch {
             problem = "couldn't reach your music server (\(Problem.text(error)))"
         }
     }
 
-    private func apply(_ list: [[String: Any]], token: String) async throws {
+    private func apply(_ list: [[String: Any]], token: String, removed: Set<String>) async throws {
         let model = AppModel.shared
         let files = Dictionary(Library.shared.scan().map { ($0.path, $0.size) }, uniquingKeysWith: { a, _ in a })
         // Songs you added yourself (outside the Telegram folder): a bot song that is one of them isn't downloaded again.
@@ -239,7 +239,9 @@ final class Telegram {
             waiting.insert(id)
             jobs.append(Job(id: id, url: url, name: name, title: title))
         }
-        for (id, rel) in done where !seen.contains(id) {                     // /remove in the bot: the song goes here too
+        // A song leaves this phone only when the server says it was removed (/remove in the bot, or the player). One the server
+        // simply doesn't have (a new or rebuilt server, a restore still running) is kept.
+        for (id, rel) in done where !seen.contains(id) && removed.contains(id) {   // /remove in the bot: the song goes here too
             if rel.hasPrefix("Telegram/") { Library.shared.deleteDownloaded(rel) }
             done[id] = nil; gone += 1
         }

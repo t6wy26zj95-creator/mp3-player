@@ -1204,7 +1204,7 @@ const TG = (() => { const w = window.Telegram && window.Telegram.WebApp; return 
 const tgAt = v => { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } };
 /* Bot library: inside Telegram the songs are the ones you sent the bot, listed and streamed by your server.
    In the browser / home-screen app nothing changes: songs come from the phone's file picker. */
-const APP_VERSION = "v0.26";
+const APP_VERSION = "v0.27";
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("set-ver");if(!v)return;v.textContent="MacawP3 "+APP_VERSION+" · web";
   // inside the native iPhone app (its hidden web player): 3 taps on this line switch back to the native player
   if(window.MACAW_APP&&window.MACAW_APP.native&&window.webkit&&window.webkit.messageHandlers.macaw){v.setAttribute("role","button");let n=0,t=0,x=0,y=0;v.addEventListener("pointerdown",e=>{x=e.clientX;y=e.clientY;});v.addEventListener("pointerup",e=>{if(Math.abs(e.clientX-x)>12||Math.abs(e.clientY-y)>12)return;const now=Date.now();n=now-t<600?n+1:1;t=now;if(n>=3){n=0;try{window.webkit.messageHandlers.macaw.postMessage({cmd:"native"});}catch(e){}}});}});                                        // shown while loading: tells which copy of the player is running
@@ -6135,7 +6135,10 @@ async function tgSync() {
       TGL.waiting.set(x.id, 1);
       tgQueue({ id: x.id, url: `${API_BASE}/api/audio/${x.id}?t=${j.token}`, name: "Telegram/" + name, title: x.title });
     }
-    for (const id of Object.keys(TGL.done)) if (!seen.has(id)) { if (TGL.done[id].startsWith("Telegram/")) natSend({ cmd: "delete", n: TGL.done[id] }); delete TGL.done[id]; gone++; }
+    /* A song leaves this device only when the server says it was removed (/remove in the bot, or the player). A song the
+       server simply doesn't have (a new or rebuilt server, a restore still running) is kept. */
+    const removed = new Set(Array.isArray(j.removed) ? j.removed : []);
+    for (const id of Object.keys(TGL.done)) if (!seen.has(id) && removed.has(id)) { if (TGL.done[id].startsWith("Telegram/")) natSend({ cmd: "delete", n: TGL.done[id] }); delete TGL.done[id]; gone++; }
     const albums = {}, durs = {}; for (const x of j.tracks) { if (x.album) albums[x.id] = x.album; if (x.duration) durs[x.id] = x.duration; }
     if (JSON.stringify(durs) !== JSON.stringify(tgDur)) { tgDur = durs; store.set("tgDur", JSON.stringify(durs)); }
     if (JSON.stringify(albums) !== JSON.stringify(tgAlbums)) { tgAlbums = albums; store.set("tgAlbums", JSON.stringify(albums)); setTimeout(natSync, 300); }

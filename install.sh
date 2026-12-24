@@ -305,7 +305,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 fs.mkdirSync(AUDIO, { recursive: true }); fs.mkdirSync(COVERS, { recursive: true });
 
 /* ---------- data: one JSON file ---------- */
-let db = { owner: null, users: {}, invites: {}, appKeys: {}, offset: 0, version: 1, secret: crypto.randomBytes(24).toString("hex"), tracks: [] };
+let db = { owner: null, users: {}, invites: {}, appKeys: {}, offset: 0, version: 1, secret: crypto.randomBytes(24).toString("hex"), tracks: [], removed: {}, restored: {} };
 try { db = { ...db, ...JSON.parse(fs.readFileSync(DB_FILE, "utf8")) }; } catch {}
 let saveT = null;
 function save(now) {
@@ -324,6 +324,8 @@ const nameOf = u => [u.first_name, u.last_name].filter(Boolean).join(" ") || u.u
 const songsOf = uid => db.tracks.filter(t => t.uid === uid).length;
 function dropTracks(list) {                                              // remove entries; delete a file only when nobody else has that song
   db.tracks = db.tracks.filter(t => !list.includes(t));
+  for (const t of list) db.removed[t.id] = Date.now();                    // the apps delete a downloaded song ONLY when it's listed here, never just
+                                                                          // because the server doesn't have it (an empty or rebuilt server can't wipe them)
   for (const t of list) if (!db.tracks.some(x => x.uniq === t.uniq)) for (const f of [audioFile(t), coverFile(t)]) { try { fs.unlinkSync(f); } catch {} }
   bump();
 }
@@ -337,8 +339,10 @@ async function tg(method, params = {}) {
   return j.result;
 }
 const react = (m, emoji) => tg("setMessageReaction", { chat_id: m.chat.id, message_id: m.message_id, reaction: emoji ? [{ type: "emoji", emoji }] : [] }).catch(() => {});
+const reactTo = react;
 const say = (chat, text, extra = {}) => tg("sendMessage", { chat_id: chat, text, ...extra }).catch(e => console.error(e.message));
 const reply = (m, text, extra = {}) => say(m.chat.id, text, { reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true }, ...extra });
+const replyTo = reply;
 const openButton = () => (PLAYER_URL ? { reply_markup: { inline_keyboard: [[{ text: "▶︎  Open player", web_app: { url: PLAYER_URL } }]] } } : {});
 
 async function download(filePath, dest) {
@@ -420,7 +424,8 @@ function audioOf(m) {
   return d && ((d.mime_type || "").startsWith("audio/") || AUDIO_EXT.test(d.file_name || "")) ? d : null;
 }
 async function setCommands() {
-  const base = [{ command: "start", description: "Open the player" }, { command: "remove", description: "Reply to a song to remove it" }, { command: "stats", description: "Library size" }];
+  const base = [{ command: "start", description: "Open the player" }, { command: "remove", description: "Reply to a song to remove it" }, { command: "stats", description: "Library size" },
+    { command: "restore", description: "Bring back every song you ever sent here" }];
   await tg("setMyCommands", { commands: base }).catch(() => {});
   if (db.owner) await tg("setMyCommands", { commands: [...base, { command: "invite", description: "Invite a friend" }, { command: "users", description: "Who has access" }],
     scope: { type: "chat", chat_id: db.owner } }).catch(() => {});
@@ -438,6 +443,7 @@ async function onMessage(m) {
   if (start) return welcome(m);
   if (/^\/remove\b/.test(text)) return removeCmd(m);
   if (/^\/stats\b/.test(text)) return stats(m);
+  if (/^\/restore\b/.test(text)) { restore(m); return; }                // runs on its own: can take a while
   if (/^\/invite\b/.test(text)) return uid === db.owner ? invite(m) : reply(m, "Only the bot's owner can invite people.");
   if (/^\/users\b/.test(text)) return uid === db.owner ? usersList(m.chat.id) : reply(m, "Only the bot's owner can see that.");
   if (!audioOf(m)) {
@@ -446,8 +452,8 @@ async function onMessage(m) {
   }
   await addAudio(m, uid);
 }
-async function addAudio(m, uid, album) {                                  // one audio message -> uid's library; returns the song (null if it can't be taken)
-  const a = audioOf(m);                                                   // album: from the player's +, the album the song should go into
+async function addAudio(m, uid, album, opt = {}) {                        // one audio message -> uid's library; returns the song (null if it can't be taken)
+  const a = audioOf(m), react = opt.quiet ? async () => {} : reactTo, reply = opt.quiet ? async () => {} : replyTo;                                                   // album: from the player's +, the album the song should go into
   const uniq = a.file_unique_id, id = trackKey(uid, uniq);
   const old = byId(id);
   if (old) {                                                              // already in this person's library (a + again moves it to that album)
@@ -464,7 +470,8 @@ async function addAudio(m, uid, album) {                                  // one
   const mime = (a.mime_type || "").startsWith("audio/") ? a.mime_type : MIME[ext];
   const t = { id, uid, uniq, fileId: a.file_id, title: a.title || name.replace(/\.[^.]+$/, "") || "Unknown", artist: a.performer || "", album: "", albumArtist: "",
     num: 0, disc: 0, year: 0, isrc: "", duration: a.duration || 0, size: a.file_size || 0, mime, ext,
-    thumbId: (a.thumbnail || a.thumb || {}).file_id || null, cover: null, added: Date.now(), used: Date.now(), rev: 1 };
+    thumbId: (a.thumbnail || a.thumb || {}).file_id || null, cover: null, added: opt.added || Date.now(), used: Date.now(), rev: 1 };
+  delete db.removed[id];
   const twin = db.tracks.find(x => x.uniq === uniq && x.rev > 1);         // someone already has this exact song: reuse what we know, nothing to download
   if (twin) { for (const k of META) t[k] = twin[k]; t.rev = 2; db.tracks.push(t); bump(); await react(m, "👌"); return t; }
   db.tracks.push(t); bump();
@@ -546,7 +553,8 @@ const appUser = key => { const a = key && db.appKeys[key]; return a && isMember(
 async function welcome(m) {
   const n = songsOf(m.from.id);
   await say(m.chat.id, `Your music library 🎧\n\nSend or forward audio files here and they show up in the player (${n} song${n === 1 ? "" : "s"} so far).\n\nTo take a song out, reply /remove to it.` +
-    (m.from.id === db.owner ? "\n\nTo let a friend in, send /invite. /users shows who has access." : ""), openButton());
+    (m.from.id === db.owner ? "\n\nTo let a friend in, send /invite. /users shows who has access." : "") +
+    (n === 0 && FINDER ? "\n\nSent me songs before? /restore brings them all back from this chat." : ""), openButton());
 }
 async function joinWithInvite(m, code) {
   const inv = db.invites[code];
@@ -590,6 +598,55 @@ async function removeCmd(m) {
   if (!t) return reply(m, "Reply /remove to one of the songs you sent me.");
   dropTracks([t]); await react(m.reply_to_message, null);
   await reply(m, `Removed “${t.title}”.`);
+}
+/* /restore: a new (empty) server takes back every song you ever sent or forwarded to this bot, straight from your chat
+   with it, so nothing has to be forwarded again. Bots can't read a chat's history, but over Telegram's own protocol they
+   can fetch messages by number: the finder container logs in as this bot (api_id/api_hash) and lists the audio messages.
+   Each one is forwarded silently into the same chat (that's how the Bot API hands us its file), taken in, and the copy is
+   deleted at once. Songs you took out with /remove stay out. Same songs = same ids, so the apps don't download them again. */
+const restoring = new Set();
+async function restore(m) {
+  const uid = m.from.id;
+  if (restoring.has(uid)) return reply(m, "Already restoring your songs, hang on.");
+  if (!FINDER) return reply(m, "Restoring needs the server's Telegram API keys (api_id/api_hash). Without them, forward your songs to me again instead (select up to 100 at a time, then Forward).");
+  restoring.add(uid);
+  let note = null;
+  const status = async text => {
+    if (note) await tg("editMessageText", { chat_id: m.chat.id, message_id: note.message_id, text }).catch(() => {});
+    else note = await reply(m, text);
+  };
+  try {
+    await status("Looking through our chat for your songs…");
+    let r;
+    try { r = await finder("/scan", { upto: m.message_id, chat: uid }); } catch (e) { r = { code: 503, body: { error: "the finder container isn't running" } }; }
+    if (r.code !== 200) return status("Couldn't look through the chat: " + (r.body.error || "HTTP " + r.code));
+    const removedMsgs = new Set(r.body.removed || []), done = db.restored[uid] || (db.restored[uid] = {});
+    const todo = (r.body.songs || []).filter(x => !removedMsgs.has(x.id) && !done[x.id]);
+    if (!todo.length) return status(`Nothing new to restore. ${songsOf(uid)} song${songsOf(uid) === 1 ? "" : "s"} in your library.`);
+    await status(`Found ${todo.length} songs. Adding them (about ${Math.max(1, Math.round(todo.length * 2.5 / 60))} min)…`);
+    let added = 0, had = 0, failed = 0, i = 0;
+    for (const x of todo) {
+      i++;
+      try {
+        let f;
+        for (let k = 0; ; k++) {
+          try { f = await tg("forwardMessage", { chat_id: uid, from_chat_id: uid, message_id: x.id, disable_notification: true }); break; }
+          catch (e) { if (e.retry && k < 5) { await sleep(e.retry * 1000 + 500); continue; } throw e; }
+        }
+        await tg("deleteMessage", { chat_id: uid, message_id: f.message_id }).catch(() => {});
+        if (!audioOf(f)) { failed++; continue; }
+        const before = byId(trackKey(uid, audioOf(f).file_unique_id));
+        const t = await addAudio(f, uid, undefined, { quiet: true, added: x.date ? x.date * 1000 : 0 });
+        if (before) had++; else if (t) added++; else failed++;
+        done[x.id] = 1; save();
+      } catch (e) { failed++; console.error("restore", x.id, e.message); }
+      if (i % 20 === 0) await status(`Adding your songs… ${i} of ${todo.length}`);
+      await sleep(1200);                                                    // Telegram allows about one message a second per chat
+    }
+    await enqueue(async () => {});                                          // wait until every song's tags are read
+    await status(`Done: ${added} song${added === 1 ? "" : "s"} restored` + (had ? `, ${had} were already here` : "") + (failed ? `, ${failed} couldn't be taken` : "") +
+      `. ${songsOf(uid)} song${songsOf(uid) === 1 ? "" : "s"} in your library.`);
+  } finally { restoring.delete(uid); }
 }
 async function stats(m) {
   const mine = songsOf(m.from.id);
@@ -699,7 +756,9 @@ http.createServer(async (req, res) => {
     if (p === "/api/library" && req.method === "GET") {
       const uid = member(req, res); if (uid == null) return;
       if (+url.searchParams.get("since") === db.version) return json(res, 200, { version: db.version, same: true });
-      return json(res, 200, { version: db.version, token: makeToken(uid), tracks: db.tracks.filter(t => t.uid === uid).map(pub) });
+      const pre = uid.toString(36) + "-";
+      return json(res, 200, { version: db.version, token: makeToken(uid), tracks: db.tracks.filter(t => t.uid === uid).map(pub),
+        removed: Object.keys(db.removed).filter(id => id.startsWith(pre)) });   // only these may be deleted on your devices
     }
     if (p === "/api/link" && req.method === "POST") {                   // the app starts linking
       if (!BOT_NAME) return json(res, 503, { error: "the bot is still starting, try again in a minute" });
@@ -1090,11 +1149,47 @@ async def find(req):
             else: return err(f"@{bot} didn't send a song", 504)
         return ok(ok=True, title=got_title, artist=got_artist, score=round(best), candidates=top)
 
+# /scan (for /restore in the bot): this bot's own login (bot token) fetches its private-chat messages by number (bots can't
+# read a chat's history, but messages.getMessages by id works) and lists the audio ones a person sent, plus the songs they
+# took out with /remove (the message their /remove replied to).
+bot_client = None
+async def bot():
+    global bot_client
+    if bot_client is None:
+        token = (os.environ.get("BOT_TOKEN") or "").strip()
+        bot_client = TelegramClient(os.path.join(DIR, "bot"), API_ID, API_HASH, device_model="Macaw restore", system_version="server", app_version="1.0")
+        await bot_client.start(bot_token=token)
+    elif not bot_client.is_connected(): await bot_client.connect()
+    return bot_client
+
+def is_audio_file(m):
+    if is_audio_msg(m): return True
+    d = m and m.media and getattr(m, "document", None)
+    name = next((a.file_name for a in (d.attributes if d else []) if isinstance(a, DocumentAttributeFilename)), "") or ""
+    return bool(re.search(r"\.(mp3|m4a|mp4|aac|flac|wav|ogg|oga|opus|aiff?)$", name, re.I))
+
+async def scan(req):
+    if not API_ID or not API_HASH: return err("the server has no api_id/api_hash", 501)
+    q = await req.json()
+    upto, chat = int(q.get("upto") or 0), int(q.get("chat") or 0)
+    try: c = await bot()
+    except Exception as e: return err(f"couldn't log in as the bot: {e}", 502)
+    songs, removed = [], set()
+    for start in range(1, upto + 1, 100):
+        try: got = await c.get_messages(None, ids=list(range(start, min(start + 100, upto + 1))))
+        except Exception as e: return err(f"Telegram: {e}", 502)
+        for m in got:
+            if not m or m.out or getattr(m.peer_id, "user_id", None) != chat: continue
+            if is_audio_file(m): songs.append({"id": m.id, "date": int(m.date.timestamp()) if m.date else 0})
+            elif (m.message or "").startswith("/remove") and m.reply_to and m.reply_to.reply_to_msg_id: removed.add(m.reply_to.reply_to_msg_id)
+    print(f"restore scan for {chat}: {len(songs)} songs, {len(removed)} removed, messages 1-{upto}", flush=True)
+    return ok(songs=songs, removed=sorted(removed))
+
 async def main():
     os.makedirs(DIR, exist_ok=True)
     if not API_ID or not API_HASH: print("song search: TG_API_ID / TG_API_HASH are missing in /opt/macaw-player/.env, so it's off", flush=True)
     app = web.Application()
-    app.router.add_get("/status", status); app.router.add_post("/login", login); app.router.add_post("/logout", logout); app.router.add_post("/find", find)
+    app.router.add_get("/status", status); app.router.add_post("/login", login); app.router.add_post("/logout", logout); app.router.add_post("/find", find); app.router.add_post("/scan", scan)
     runner = web.AppRunner(app); await runner.setup(); await web.TCPSite(runner, "0.0.0.0", 8090).start()
     print("song search: ready", flush=True)
     await asyncio.Event().wait()
@@ -1107,6 +1202,16 @@ IP=$(curl -fsS4 --max-time 10 https://api.ipify.org 2>/dev/null || true)
 DNS=$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk '{print $1; exit}' || true)
 if [ -n "$IP" ] && [ "$IP" != "$DNS" ]; then echo "Warning: $DOMAIN points to '${DNS:-nothing}', but this server is $IP. Fix it on duckdns.org, or HTTPS can't start."; else echo "$DOMAIN -> $IP"; fi
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; echo "Opened ports 80 and 443 in ufw."; fi
+
+# the player needs ports 80 and 443 (HTTPS). A VPN or web server already on them would make the start fail half-way.
+if ! docker ps --format '{{.Names}}' 2>/dev/null | grep -qx macaw-caddy && command -v ss >/dev/null 2>&1; then
+  BUSY=$(ss -Hltnp '( sport = :80 or sport = :443 )' 2>/dev/null)
+  if [ -n "$BUSY" ]; then
+    echo "Ports 80/443 are already taken on this server, so the player can't start yet:"; echo "$BUSY"
+    docker ps --format '{{.Names}}  {{.Ports}}' 2>/dev/null | grep -E ':(80|443)->' || true
+    echo "Nothing was changed. Send this output to Claude."; exit 1
+  fi
+fi
 
 say "Starting (first time takes a minute)"
 docker compose up -d --build
