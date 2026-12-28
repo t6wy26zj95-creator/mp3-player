@@ -1346,7 +1346,7 @@ const TG = (() => { const w = window.Telegram && window.Telegram.WebApp; return 
 const tgAt = v => { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } };
 /* Bot library: inside Telegram the songs are the ones you sent the bot, listed and streamed by your server.
    In the browser / home-screen app nothing changes: songs come from the phone's file picker. */
-const APP_VERSION = "v0.38";
+const APP_VERSION = "v0.39";
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("set-ver");if(!v)return;v.textContent="MacawP3 "+APP_VERSION+" · web";
   // inside the native iPhone app (its hidden web player): 3 taps on this line switch back to the native player
   if(window.MACAW_APP&&window.MACAW_APP.native&&window.webkit&&window.webkit.messageHandlers.macaw){v.setAttribute("role","button");let n=0,t=0,x=0,y=0;v.addEventListener("pointerdown",e=>{x=e.clientX;y=e.clientY;});v.addEventListener("pointerup",e=>{if(Math.abs(e.clientX-x)>12||Math.abs(e.clientY-y)>12)return;const now=Date.now();n=now-t<600?n+1:1;t=now;if(n>=3){n=0;try{window.webkit.messageHandlers.macaw.postMessage({cmd:"native"});}catch(e){}}});}});                                        // shown while loading: tells which copy of the player is running
@@ -4222,7 +4222,7 @@ const bubble = (() => {
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
           texW = im.naturalWidth; texH = im.naturalHeight; G.texPx = c.width;
-          G.ready = true; G.dirty = true; draw();
+          G.ready = true; G.dirty = true; draw(); watch(4000);
           requestAnimationFrame(() => { if (G.ready) document.documentElement.classList.add("gl-glass"); });   // fade in only once the first frame is drawn
           clearTimeout(G.solidT); G.solidT = setTimeout(() => { if (G.ready) document.documentElement.classList.add("gl-solid"); }, 800);   // faded in: the CSS glass underneath can stop working
         } catch (err) { console.warn("glass texture", err.message); G.ready = false; document.documentElement.classList.remove("gl-glass", "gl-solid"); }
@@ -4356,11 +4356,33 @@ const bubble = (() => {
        The Bottom bar's box goes too: the bar sits at the bottom of the screen, so when the view grows it moves down
        without changing size (its own ResizeObserver stays quiet), and its glass kept showing the wallpaper from where
        the bar was mid-change (a blue bit of sky over orange leaves) until something else made it measure again. */
-    const regeo = () => { geo = null; BAR.rect = null; request(true); };
+    /* Places can also change with NO event at all: on iPhone, Telegram going full screen at start changes the safe areas
+       (env(), not a resize), which moves the panel down under Close / ... and the Bottom bar down to the screen's edge
+       without resizing either. The glass kept the picture drawn for where they were a moment before, so it showed the
+       wallpaper from higher up (darker leaves at the top of the photo: "the glass is darker") until something else made it
+       redraw, like opening the Library. So after start and after any of these events, where the panel, the bar and the
+       wallpaper box are is checked on every frame for a few seconds, and once a second after that (one cheap layout read;
+       nothing is drawn unless something actually moved). */
+    let spot = "", watchEnd = 0, watchRq = 0;
+    function spotNow() {
+      const r = wrap.getBoundingClientRect(), b = BAR.el ? BAR.el.getBoundingClientRect() : null;
+      return [r.left, r.top, b ? b.left : 0, b ? b.top : 0, mainBg.offsetWidth, mainBg.offsetHeight].join();
+    }
+    function check() {
+      if (!G.ready || !on || document.hidden) return;
+      const k = spotNow(); if (k === spot) return;
+      const box = k.split(",").slice(4).join(); if (spot && box !== spot.split(",").slice(4).join()) geo = null;
+      spot = k; BAR.rect = null; request(true);
+    }
+    function watchTick(t) { watchRq = 0; check(); if (t < watchEnd) watchRq = requestAnimationFrame(watchTick); }
+    function watch(ms) { watchEnd = Math.max(watchEnd, performance.now() + ms); if (!watchRq) watchRq = requestAnimationFrame(watchTick); }
+    setInterval(check, 1000);
+    watch(8000);
+    const regeo = () => { geo = null; BAR.rect = null; request(true); watch(2000); };
     addEventListener("resize", regeo);
     try { new ResizeObserver(regeo).observe(mainBg); } catch (e) {}
     if (TG) ["viewportChanged", "fullscreenChanged", "safeAreaChanged", "contentSafeAreaChanged"].forEach(ev => { try { TG.onEvent(ev, regeo); } catch (e) {} });
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) request(true); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) { request(true); watch(2000); } });
     /* the wallpaper blurred with a gaussian of sigma s texels (CSS blur(r) is a gaussian with sigma r). Shrunk first so
        the blur is cheap (the result is smooth, so a small texture loses nothing): ~2.5 texels of sigma are left to blur,
        done as 3 box passes each way. Kept until the blur or the wallpaper changes. */
