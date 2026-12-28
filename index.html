@@ -1326,12 +1326,6 @@ html.tb .toast{bottom:calc(max(env(safe-area-inset-bottom,0px),var(--tg-safe-are
       <div class="set-row" id="motion-btn" style="display:none"><span class="set-l">Tilt effect<small>The light on the cover follows your phone</small></span><button class="set-pill">Turn on</button></div>
       <button class="set-row set-link" id="home-btn" style="display:none">Add to Home Screen</button>
     </div>
-    <div class="set-h no-float">Motion</div>
-    <div class="set-group no-float" id="motion-sw" role="radiogroup" aria-label="Motion">
-      <button class="set-row set-radio" data-m="live" role="radio" aria-checked="false"><span class="set-l">Lives by itself<small>The light on the cover drifts slowly on its own</small></span><i class="set-ck"><svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></i></button>
-      <button class="set-row set-radio" data-m="tiny" role="radio" aria-checked="false"><span class="set-l">Tiny tilt<small>Follows your phone, barely</small></span><i class="set-ck"><svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></i></button>
-      <button class="set-row set-radio" data-m="tilt" role="radio" aria-checked="false"><span class="set-l">Tilt<small>Follows your phone, and the wallpaper moves too</small></span><i class="set-ck"><svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></i></button>
-    </div>
     <div class="set-h desk-only">App</div>
     <div class="set-group desk-only">
       <div class="set-row" id="float-row"><span class="set-l">Floating glass<small>The player floats on your desktop and bends what's behind it</small></span><button class="switch" id="float-switch" role="switch" aria-checked="false" aria-label="Floating glass"><i></i></button></div>
@@ -1369,7 +1363,7 @@ const TG = (() => { const w = window.Telegram && window.Telegram.WebApp; return 
 const tgAt = v => { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } };
 /* Bot library: inside Telegram the songs are the ones you sent the bot, listed and streamed by your server.
    In the browser / home-screen app nothing changes: songs come from the phone's file picker. */
-const APP_VERSION = "v0.44";
+const APP_VERSION = "v0.45";
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("set-ver");if(!v)return;v.textContent="MacawP3 "+APP_VERSION+" · web";
   // inside the native iPhone app (its hidden web player): 3 taps on this line switch back to the native player
   if(window.MACAW_APP&&window.MACAW_APP.native&&window.webkit&&window.webkit.messageHandlers.macaw){v.setAttribute("role","button");let n=0,t=0,x=0,y=0;v.addEventListener("pointerdown",e=>{x=e.clientX;y=e.clientY;});v.addEventListener("pointerup",e=>{if(Math.abs(e.clientX-x)>12||Math.abs(e.clientY-y)>12)return;const now=Date.now();n=now-t<600?n+1:1;t=now;if(n>=3){n=0;try{window.webkit.messageHandlers.macaw.postMessage({cmd:"native"});}catch(e){}}});}});                                        // shown while loading: tells which copy of the player is running
@@ -1428,9 +1422,6 @@ if (tgStore && !store.get("tgMark")) (function () {
    while (unless it had to switch twice, then it stays light until the app is reopened). Settings > More > "Light
    effects" forces it on. Every loop that animates reports its frame times here through PERF.frame(). */
 const TILT = { x: 0, y: 0, wx: 0, wy: 0, apply() {}, redraw: null };                // the current (smoothed) tilt, -1..1; set by the tilt module
-const MOTIONS = ["live", "tiny", "tilt"];
-const motionMode = () => MOTIONS.includes(store.get("motion")) ? store.get("motion") : "live";   // Settings > Motion (default: lives by itself)
-let motionSet = () => {};                                            // set by the tilt module (stays a no-op with Reduce Motion)
 const PERF = (() => {
   const phone = matchMedia("(pointer:coarse)").matches;
   /* Light mode is gone: full effects always, never switched down (not even while screen recording). The hooks stay as
@@ -4693,12 +4684,6 @@ lightMin(store.get("lightMin") === "1");
 /* Clear glass: the Liquid Glass panel dims the wallpaper less (Settings > Appearance; off by default) */
 const glassClear = v => { document.documentElement.classList.toggle("glass-clear", v); $("glass-clear-switch").setAttribute("aria-checked", String(v)); if (TILT.redraw) TILT.redraw(); };
 $("glass-clear-switch").addEventListener("click", () => { const v = store.get("glassClear") !== "1"; store.set("glassClear", v ? "1" : "0"); glassClear(v); haptic("light"); });
-/* Motion (Settings > Motion): lives by itself / tiny tilt / tilt (see the tilt module) */
-(function () {
-  const sw = $("motion-sw"), show = m => sw.querySelectorAll("[data-m]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.m === m)));
-  show(motionMode());
-  sw.addEventListener("click", e => { const b = e.target.closest("[data-m]"); if (!b) return; store.set("motion", b.dataset.m); show(b.dataset.m); motionSet(b.dataset.m); haptic("light"); });
-})();
 glassClear(store.get("glassClear") === "1");
 $("old-panel-switch").addEventListener("click", () => { const old = bubble.on; store.set("oldPanel", old ? "1" : "0"); bubble.set(!old, true); haptic("light"); });
 bubble.set(FLOAT || store.get("oldPanel") !== "1", false);         // Floating glass is always the Liquid Glass panel
@@ -6081,10 +6066,10 @@ let tiltAt = 0;                                                      // last tim
   let held = false, heldEnd = -1e9;
   const wrapEl = document.querySelector(".player-wrapper");
   new MutationObserver(() => { tiltHoldUntil = performance.now() + MOTION.s + 100; }).observe($("drawer-box"), { attributes: true, attributeFilter: ["class"] });   // a section opening or closing (also from Telegram's Back)
-  const tiltHeld = now => MODE !== "tilt" || now < tiltHoldUntil || wrapEl.classList.contains("xp-anim");
+  const tiltHeld = now => now < tiltHoldUntil || wrapEl.classList.contains("xp-anim");
   function tick(now) {
     const dms = lastT ? now - lastT : 16.7;
-    raf = 0; const k = 1 - Math.pow(.9, Math.min(4, dms / 16.7)); lastT = now;   // same smoothing at 30, 60 or 120 fps
+    raf = 0; const k = 1 - Math.exp(-Math.min(66, dms) / 300); lastT = now;   // same smoothing at 30, 60 or 120 fps; ~0.3 s to follow (was ~0.16 s: softer, web v0.45)
     cx += (tx - cx) * k; cy += (ty - cy) * k;
     /* the covers follow the tilt all the time, also while the big player moves (web v0.38): their glow behind and the
        light's direction are moved by the compositor (see pulseLoop), nothing is painted again for it */
@@ -6100,63 +6085,42 @@ let tiltAt = 0;                                                      // last tim
     /* the wallpaper and the glass edge move together, at the decorative frame rate: each move redraws the whole glass */
     if (pend && (!moving || now - lastA >= 1000 / PERF.decoFps - 4)) { pend = false; lastA = now; TILT.apply(); }
     if (moving || pend) go();
-    else if (held && MODE === "tilt" && Math.abs(cx - wx) + Math.abs(cy - wy) > .012) { lastT = 0; clearTimeout(tick.t); tick.t = setTimeout(go, 80); }   // checked again shortly (no frame-by-frame loop while only the hold is left)
+    else if (held && Math.abs(cx - wx) + Math.abs(cy - wy) > .012) { lastT = 0; clearTimeout(tick.t); tick.t = setTimeout(go, 80); }   // checked again shortly (no frame-by-frame loop while only the hold is left)
     else lastT = 0;
   }
   const go = () => { if (!raf) raf = requestAnimationFrame(tick); };
-  /* Motion source (Settings > Motion, Nick 2026-12-28 "maybe the player can just live by itself"):
-     "live" (default) = the phone's motion sensor stays off and the cover light, its glow and reflection drift on their
-       own, slowly, a little livelier while music plays, nearly at rest when paused;
-     "tiny" = follows the phone, but only a quarter as far (barely noticeable);
-     "tilt" = follows the phone as before (web v0.43 and earlier).
-     In "tiny" and "live" the wallpaper and the glass panel hold still (a quarter of the tilt would move the wallpaper
-     ~1.5 px, not visible, yet every step redraws the whole glass panel): in 10 s of play the tilt redrew the glass 387
-     times, the other two 0 times. Switching glides, nothing jumps. */
-  let MODE = motionMode();
+  let rG = 0, rB = 0;                                                // the smoothed reading (degrees from your neutral pose)
   function ori(e) {
-    if (MODE === "live" || e.beta == null || e.gamma == null) return;
+    if (e.beta == null || e.gamma == null) return;
     if (bB === null) { bB = e.beta; bG = e.gamma; }
     bB += (e.beta - bB) * .004; bG += (e.gamma - bG) * .004;      // neutral pose drifts to however you hold the phone
-    const g = MODE === "tiny" ? .25 : 1;
-    tx = cl((e.gamma - bG) / 14) * g; ty = cl((e.beta - bB) / 14) * g; go();
+    /* softer (web v0.45, Nick: "more smooth and tender"): the sensor's readings are first smoothed over ~0.12 s, so the
+       hand's small tremor never reaches the screen, and big tilts ease into the edge (tanh) instead of stopping hard */
+    const now = performance.now(), a = 1 - Math.exp(-Math.min(100, now - (ori.t || now - 20)) / 120); ori.t = now;
+    rG += ((e.gamma - bG) - rG) * a; rB += ((e.beta - bB) - rB) * a;
+    tx = Math.tanh(rG / 15); ty = Math.tanh(rB / 15); go();
   }
-  /* the self-driven sway: three unrelated periods per axis (never visibly repeats), about a third of a real tilt. Its
-     clock runs at full speed while music plays and at a quarter when paused. Ticks at the decorative frame rate. */
-  let clock = 0, lastD = 0, sp = 0, liveT = 0;
-  const drive = () => {
-    liveT = 0; if (MODE !== "live") return;
-    const now = performance.now(), dt = lastD && !document.hidden ? Math.min(.1, (now - lastD) / 1000) : 0; lastD = now;
-    sp += ((audio.paused ? .25 : 1) - sp) * (1 - Math.exp(-dt / 1.5)); clock += dt * sp;
-    const c = clock;
-    tx = .2 * Math.sin(c * .27) + .1 * Math.sin(c * .61 + 1.3) + .05 * Math.sin(c * 1.13 + 4);
-    ty = .14 * Math.sin(c * .19 + 2) + .07 * Math.sin(c * .47 + .4) + .04 * Math.sin(c * .97 + 2.6);
-    if (!document.hidden) go();
-    liveT = setTimeout(drive, 1000 / PERF.decoFps);
-  };
   const D = window.DeviceOrientationEvent, mb = $("motion-btn");
   const tgOri = tgAt("8.0") && TG.DeviceOrientation;
-  let tgStart = null, tgStop = () => {};
   if (tgOri) {                                                // inside Telegram: its own motion sensor API (radians), no Safari permission prompt, no button
     const d2r = 180 / Math.PI;
     const feed = () => { if (tgOri.beta != null && tgOri.gamma != null) ori({ beta: tgOri.beta * d2r, gamma: tgOri.gamma * d2r }); };
-    tgStart = () => { if (MODE === "live") return; try { tgOri.start({ refresh_rate: 50 }, ok => { if (!ok) useWeb(); }); } catch (e) { useWeb(); } };
-    tgStop = () => { try { tgOri.stop(); } catch (e) {} };
+    const start = () => { try { tgOri.start({ refresh_rate: 50 }, ok => { if (!ok) useWeb(); }); } catch (e) { useWeb(); } };
     TG.onEvent("deviceOrientationChanged", feed);
     TG.onEvent("deviceOrientationFailed", useWeb);
-    TG.onEvent("deactivated", tgStop);                        // minimised: sensor off to save battery
-    TG.onEvent("activated", tgStart);
-    tgStart();
+    TG.onEvent("deactivated", () => { try { tgOri.stop(); } catch (e) {} });   // minimised: sensor off to save battery
+    TG.onEvent("activated", start);
+    start();
   } else useWeb();
   function useWeb() {                                         // browser / home-screen app (and the fallback if Telegram's sensor fails)
   if (useWeb.on) return; useWeb.on = true;
   addEventListener("deviceorientation", e => { if (mb) mb.style.display = "none"; ori(e); });   // flows once permission exists
   if (D && D.requestPermission && mb) {                       // iOS: ask from a dedicated button, never from a tap that also opens the file picker
-    useWeb.ask = true; mb.style.display = MODE === "live" ? "none" : "";
-    const ask = quiet => D.requestPermission().then(r => { if (r === "granted") { useWeb.granted = true; mb.style.display = "none"; store.set("tiltOn", "1"); if (!quiet) toast("Tilt effect on"); } }).catch(() => {});
+    mb.style.display = "";
+    const ask = quiet => D.requestPermission().then(r => { if (r === "granted") { mb.style.display = "none"; store.set("tiltOn", "1"); if (!quiet) toast("Tilt effect on"); } }).catch(() => {});
     mb.addEventListener("click", () => ask(false));
     if (store.get("tiltOn")) {                                // turned on before: re-arm on the next ordinary tap, so it doesn't need the Settings trip every launch
       const once = e => {
-        if (MODE === "live") return;
         if (e.target.closest && e.target.closest("#drop-zone,#btn-add,#upload-wall,#motion-btn,input")) return;   // never piggyback on a tap that opens a picker
         removeEventListener("click", once, true); ask(true);
       };
@@ -6164,27 +6128,7 @@ let tiltAt = 0;                                                      // last tim
     }
   }
   }
-  addEventListener("pointermove", e => { if (e.pointerType === "mouse" && MODE !== "live") { const g = MODE === "tiny" ? .25 : 1; tx = (e.clientX / innerWidth - .5) * 2 * g; ty = (e.clientY / innerHeight - .5) * 2 * g; go(); } });
-  /* the wallpaper and glass panel glide back to rest when they stop following the tilt */
-  const wallRest = () => {
-    const fx = TILT.wx, fy = TILT.wy, t0 = performance.now();
-    const step = now => { if (MODE === "tilt") return; const k = Math.min(1, (now - t0) / 500), e = 1 - Math.pow(1 - k, 3);
-      wx = TILT.wx = fx * (1 - e); wy = TILT.wy = fy * (1 - e); TILT.apply(); if (k < 1) requestAnimationFrame(step); };
-    requestAnimationFrame(step);
-  };
-  motionSet = m => {
-    if (m === MODE) return;
-    const was = MODE; MODE = m;
-    if (m === "live") { tgStop(); if (mb) mb.style.display = "none"; lastD = 0; if (!liveT) drive(); }
-    else {
-      wx = TILT.wx; wy = TILT.wy;                                    // the wallpaper glides on from where it rests
-      if (was === "live") { tx = ty = 0; if (tgStart) tgStart(); if (mb && useWeb.ask && !useWeb.granted) mb.style.display = ""; }
-      else { tx *= m === "tiny" ? .25 : 4; ty *= m === "tiny" ? .25 : 4; }
-    }
-    if (m !== "tilt" && was === "tilt") wallRest();
-    go();
-  };
-  if (MODE === "live") drive();
+  addEventListener("pointermove", e => { if (e.pointerType === "mouse") { tx = (e.clientX / innerWidth - .5) * 2; ty = (e.clientY / innerHeight - .5) * 2; go(); } });
 })();
 
 /* bloom + glass refraction follow whatever cover is showing */
