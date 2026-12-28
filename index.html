@@ -1309,7 +1309,7 @@ const TG = (() => { const w = window.Telegram && window.Telegram.WebApp; return 
 const tgAt = v => { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } };
 /* Bot library: inside Telegram the songs are the ones you sent the bot, listed and streamed by your server.
    In the browser / home-screen app nothing changes: songs come from the phone's file picker. */
-const APP_VERSION = "v0.35";
+const APP_VERSION = "v0.36";
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("set-ver");if(!v)return;v.textContent="MacawP3 "+APP_VERSION+" · web";
   // inside the native iPhone app (its hidden web player): 3 taps on this line switch back to the native player
   if(window.MACAW_APP&&window.MACAW_APP.native&&window.webkit&&window.webkit.messageHandlers.macaw){v.setAttribute("role","button");let n=0,t=0,x=0,y=0;v.addEventListener("pointerdown",e=>{x=e.clientX;y=e.clientY;});v.addEventListener("pointerup",e=>{if(Math.abs(e.clientX-x)>12||Math.abs(e.clientY-y)>12)return;const now=Date.now();n=now-t<600?n+1:1;t=now;if(n>=3){n=0;try{window.webkit.messageHandlers.macaw.postMessage({cmd:"native"});}catch(e){}}});}});                                        // shown while loading: tells which copy of the player is running
@@ -4313,8 +4313,11 @@ const bubble = (() => {
        full screen, a rotation), and no event follows once it settles: the wallpaper box was measured mid-change and kept,
        so the glass painted the wrong (darker) part of the photo until a reload. Now the wallpaper box itself is watched
        (fires on every real size change, including the final one), plus Telegram's own viewport / safe-area events (the
-       safe area moves the panel down under Close / ... without resizing it). */
-    const regeo = () => { geo = null; request(true); };
+       safe area moves the panel down under Close / ... without resizing it).
+       The Bottom bar's box goes too: the bar sits at the bottom of the screen, so when the view grows it moves down
+       without changing size (its own ResizeObserver stays quiet), and its glass kept showing the wallpaper from where
+       the bar was mid-change (a blue bit of sky over orange leaves) until something else made it measure again. */
+    const regeo = () => { geo = null; BAR.rect = null; request(true); };
     addEventListener("resize", regeo);
     try { new ResizeObserver(regeo).observe(mainBg); } catch (e) {}
     if (TG) ["viewportChanged", "fullscreenChanged", "safeAreaChanged", "contentSafeAreaChanged"].forEach(ev => { try { TG.onEvent(ev, regeo); } catch (e) {} });
@@ -4413,7 +4416,7 @@ const bubble = (() => {
        The same Liquid Glass as the panel: the same shader, wallpaper, blur, tint and Clear glass setting, on its own small
        canvas (a WebGL canvas can only draw into itself). It is drawn right after the panel, and only when something it shows
        changed (the tilt, the wallpaper, a setting, its size), so while the big player opens it costs nothing. Its box is
-       measured only on resize, never per frame. Until its first frame is drawn the bar keeps its CSS glass. */
+       read with each panel draw (a cached read, the layout is already fresh); nothing is drawn unless it changed. Until its first frame is drawn the bar keeps its CSS glass. */
     const BAR = { cv: null, gl: null, U: {}, tex: null, btex: null, src: null, bkey: "", key: "", rect: null };
     function barAttach(el) {
       if (BAR.cv || !G.ready || FLOAT || !window.WebGL2RenderingContext) return;
@@ -4450,7 +4453,9 @@ const bubble = (() => {
     }
     function barDraw() {
       const g = BAR.gl, el = BAR.el; if (!g || !G.src || !geo || !el.isConnected) return;
-      if (!BAR.rect) { const r = el.getBoundingClientRect(); BAR.rect = { l: r.left, t: r.top, w: el.offsetWidth, h: el.offsetHeight }; }
+      /* read on every call (cheap: the panel's draw() has just read the layout): resize events alone can miss the bar
+         moving, e.g. Telegram growing its view at start, which left the glass showing the wrong part of the wallpaper */
+      { const r = el.getBoundingClientRect(); BAR.rect = { l: r.left, t: r.top, w: el.offsetWidth, h: el.offsetHeight }; }
       const R = BAR.rect; if (!R.w || !R.h) return;
       const lite = PERF.lite, dpr = lite ? 1 : Math.min(2, devicePixelRatio || 1), tx = TILT.ex || 0, ty = TILT.ey || 0;
       const clr = document.documentElement.classList.contains("glass-clear"), userBlur = +(store.get("wallpaperBlur") || 0);
