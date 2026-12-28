@@ -66,6 +66,13 @@
       XP.open(); cancelAnimationFrame(XP._st.raf); await sleep(300);
       for (const p of ps) { XP._render(p); await sleep(300); XP._render(p); await sleep(300); await post("/shot", { name: `${q.get("name") || "pose"}-${p}` }); }
       await post("/result", { name: q.get("name") + "-poses", ok: 1 });
+    } else if (mode === "rim") {                                       // the cover's light at a few fixed angles, small and big, photographed
+      Object.defineProperty(audio, "paused", { get: () => true }); await sleep(1500);
+      for (const big of [0, 1]) {
+        if (big) { XP.open(); await sleep(1800); }
+        for (const a of [0, 90, 180, 270]) { rimA = a; hA = a; startPulse(); await sleep(700); await post("/shot", { name: `${q.get("name")}-${big ? "big" : "small"}-${a}` }); }
+      }
+      await post("/result", { name: q.get("name"), ok: 1 });
     } else if (mode === "loop") {                                      // keep moving, for a profiler
       EX.set(q.get("v") || "base"); await post("/result", { name: "loop-start", ok: 1 });
       const end = performance.now() + (+(q.get("secs") || 20)) * 1000;
