@@ -6066,7 +6066,7 @@ let tiltAt = 0;                                                      // last tim
   let held = false, heldEnd = -1e9;
   const wrapEl = document.querySelector(".player-wrapper");
   new MutationObserver(() => { tiltHoldUntil = performance.now() + MOTION.s + 100; }).observe($("drawer-box"), { attributes: true, attributeFilter: ["class"] });   // a section opening or closing (also from Telegram's Back)
-  const tiltHeld = now => now < tiltHoldUntil || wrapEl.classList.contains("xp-anim");
+  const tiltHeld = now => MODE !== "tilt" || now < tiltHoldUntil || wrapEl.classList.contains("xp-anim");
   function tick(now) {
     const dms = lastT ? now - lastT : 16.7;
     raf = 0; const k = 1 - Math.pow(.9, Math.min(4, dms / 16.7)); lastT = now;   // same smoothing at 30, 60 or 120 fps
@@ -6085,15 +6085,38 @@ let tiltAt = 0;                                                      // last tim
     /* the wallpaper and the glass edge move together, at the decorative frame rate: each move redraws the whole glass */
     if (pend && (!moving || now - lastA >= 1000 / PERF.decoFps - 4)) { pend = false; lastA = now; TILT.apply(); }
     if (moving || pend) go();
-    else if (held && Math.abs(cx - wx) + Math.abs(cy - wy) > .012) { lastT = 0; clearTimeout(tick.t); tick.t = setTimeout(go, 80); }   // checked again shortly (no frame-by-frame loop while only the hold is left)
+    else if (held && MODE === "tilt" && Math.abs(cx - wx) + Math.abs(cy - wy) > .012) { lastT = 0; clearTimeout(tick.t); tick.t = setTimeout(go, 80); }   // checked again shortly (no frame-by-frame loop while only the hold is left)
     else lastT = 0;
   }
   const go = () => { if (!raf) raf = requestAnimationFrame(tick); };
+  /* Motion source (Settings > Appearance > Motion): "tilt" = follows the phone as before; "tiny" = follows the phone, but
+     only a quarter as far (barely noticeable); "live" = the phone's sensor stays off and the cover light, its glow and
+     reflection drift on their own, slowly, a little livelier while music plays. In "tiny" and "live" the wallpaper and
+     the glass panel hold still (a quarter of the tilt would move the wallpaper ~1.5 px, not visible, yet every step
+     redraws the whole glass panel), so both cost less than the tilt did. */
+  const MODE = ["tilt", "tiny", "live"].includes(store.get("motion")) ? store.get("motion") : "tilt";
+  const gain = MODE === "tiny" ? .25 : 1;
   function ori(e) {
-    if (e.beta == null || e.gamma == null) return;
+    if (MODE === "live" || e.beta == null || e.gamma == null) return;
     if (bB === null) { bB = e.beta; bG = e.gamma; }
     bB += (e.beta - bB) * .004; bG += (e.gamma - bG) * .004;      // neutral pose drifts to however you hold the phone
-    tx = cl((e.gamma - bG) / 14); ty = cl((e.beta - bB) / 14); go();
+    tx = cl((e.gamma - bG) / 14) * gain; ty = cl((e.beta - bB) / 14) * gain; go();
+  }
+  if (MODE === "live") {
+    /* a slow, never-repeating sway (three unrelated periods per axis), about a third of a real tilt. Its clock runs at
+       full speed while music plays and at a quarter when paused, so a paused player almost rests. */
+    let clock = 0, last = 0, sp = 0;
+    const drive = now => {
+      const dt = last ? Math.min(.1, (now - last) / 1000) : 0; last = now;
+      sp += ((audio.paused ? .25 : 1) - sp) * (1 - Math.exp(-dt / 1.5)); clock += dt * sp;
+      const c = clock;
+      tx = .2 * Math.sin(c * .27) + .1 * Math.sin(c * .61 + 1.3) + .05 * Math.sin(c * 1.13 + 4);
+      ty = .14 * Math.sin(c * .19 + 2) + .07 * Math.sin(c * .47 + .4) + .04 * Math.sin(c * .97 + 2.6);
+      go();
+    };
+    const loop = () => { if (!document.hidden) drive(performance.now()); setTimeout(loop, 1000 / PERF.decoFps); };
+    loop();
+    return;                                                          // no sensor, no permission button, no mouse following
   }
   const D = window.DeviceOrientationEvent, mb = $("motion-btn");
   const tgOri = tgAt("8.0") && TG.DeviceOrientation;
