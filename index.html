@@ -1346,7 +1346,7 @@ const TG = (() => { const w = window.Telegram && window.Telegram.WebApp; return 
 const tgAt = v => { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } };
 /* Bot library: inside Telegram the songs are the ones you sent the bot, listed and streamed by your server.
    In the browser / home-screen app nothing changes: songs come from the phone's file picker. */
-const APP_VERSION = "v0.37";
+const APP_VERSION = "v0.38";
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("set-ver");if(!v)return;v.textContent="MacawP3 "+APP_VERSION+" · web";
   // inside the native iPhone app (its hidden web player): 3 taps on this line switch back to the native player
   if(window.MACAW_APP&&window.MACAW_APP.native&&window.webkit&&window.webkit.messageHandlers.macaw){v.setAttribute("role","button");let n=0,t=0,x=0,y=0;v.addEventListener("pointerdown",e=>{x=e.clientX;y=e.clientY;});v.addEventListener("pointerup",e=>{if(Math.abs(e.clientX-x)>12||Math.abs(e.clientY-y)>12)return;const now=Date.now();n=now-t<600?n+1:1;t=now;if(n>=3){n=0;try{window.webkit.messageHandlers.macaw.postMessage({cmd:"native"});}catch(e){}}});}});                                        // shown while loading: tells which copy of the player is running
@@ -6018,14 +6018,15 @@ let tiltAt = 0;                                                      // last tim
      whole page, which was the single biggest cause of the lag. Now it is written only where it is read (the cover's
      glow), the wallpaper is moved with a plain transform, and the glass edge is told directly. Changes smaller than
      ~0.1 degree (sensor noise, you can't see them) aren't written at all, so a phone lying still costs nothing. */
-  /* While you touch the player, and while a panel opens, closes or the big player moves, the tilt holds still: each tilt
-     step moves the wallpaper and redraws the whole glass panel, and on an iPhone held in the hand (Telegram's motion
-     sensor is always on) that ran 30 times a second right through every animation, competing with it. Afterwards the
-     wallpaper and the cover light glide to the new tilt over ~0.15 s instead of jumping there. */
+  /* While a panel opens or closes, or the big player moves, the tilt holds still: each tilt step moves the wallpaper and
+     redraws the whole glass panel, and on an iPhone held in the hand (Telegram's motion sensor is always on) that ran
+     30 times a second right through every animation, competing with it. Afterwards the wallpaper and the cover light
+     glide to the new tilt over ~0.15 s instead of jumping there. A plain touch, tap or scroll no longer holds it
+     (web v0.38, Nick: the moment you touched anything, the tilt and the cover's light froze). */
   let held = false, heldEnd = -1e9;
   const wrapEl = document.querySelector(".player-wrapper");
   new MutationObserver(() => { tiltHoldUntil = performance.now() + MOTION.s + 100; }).observe($("drawer-box"), { attributes: true, attributeFilter: ["class"] });   // a section opening or closing (also from Telegram's Back)
-  const tiltHeld = now => uiHold || now < uiCalmAt || now < tiltHoldUntil || wrapEl.classList.contains("xp-anim");
+  const tiltHeld = now => now < tiltHoldUntil || wrapEl.classList.contains("xp-anim");
   function tick(now) {
     const dms = lastT ? now - lastT : 16.7;
     raf = 0; const k = 1 - Math.pow(.9, Math.min(4, dms / 16.7)); lastT = now;   // same smoothing at 30, 60 or 120 fps
@@ -7230,10 +7231,10 @@ function pulseLoop(now) {
   breathe(now, dt, big, xpOn);
   energy += ((playing ? 1 : 0) - energy) * (1 - Math.exp(-dt / (playing ? .4 : 1.8)));   // one smooth "how alive" level: quick up, slow settle down
   if (!playing && energy < .005) energy = 0;
-  /* while you touch or scroll the player (and just after a tap, while what it opens slides in), the glass light holds
-     still too, so the iPhone spends that time on what you're doing, not on drawing the covers' glass again. Its clock
-     pauses with it, so it carries on from where it stopped, never with a jump. A song change's quick swing still plays. */
-  const glassOn = !moving && (!uiHold && now > uiCalmAt || flare > .05);
+  /* while the big player moves the glass light holds still (see below). Touching, tapping or scrolling no longer holds
+     it (web v0.38): it froze the cover's light the moment a finger came down. Its clock pauses with the hold, so it
+     carries on from where it stopped, never with a jump. */
+  const glassOn = !moving;
   if (glassOn) { rimA = (rimA + (4 + energy * (5 + pulse * 14)) * dt) % 360; glassT += dt; }   // the light slowly orbits the cover on its own; a little livelier with the music
   /* the light held still (big player moving, a touch): if the phone turned meanwhile, it glides to the new tilt over
      ~0.25 s once it carries on instead of jumping there */
@@ -7284,11 +7285,7 @@ function pulseLoop(now) {
     pTimer = setTimeout(() => { pTimer = 0; if (!pRaf) pRaf = requestAnimationFrame(pulseLoop); }, 100);
   } else pRaf = requestAnimationFrame(pulseLoop);
 }
-let rimA = 0, energy = 0, tilt = 0, glassT = 0, uiHold = false, uiCalmAt = 0, glassHeld = false, glassResume = 0, gTx = 0, gTy = 0;
-/* "the person is doing something": a finger (or mouse button) is down, a list scrolls, or a tap has just landed */
-document.addEventListener("pointerdown", ev => { if (ev.isPrimary) uiHold = true; }, true);
-["pointerup", "pointercancel"].forEach(t => document.addEventListener(t, ev => { if (ev.isPrimary) { uiHold = false; uiCalmAt = performance.now() + 450; } }, true));
-document.addEventListener("scroll", () => { uiCalmAt = Math.max(uiCalmAt, performance.now() + 250); }, { capture: true, passive: true });
+let rimA = 0, energy = 0, tilt = 0, glassT = 0, glassHeld = false, glassResume = 0, gTx = 0, gTy = 0;
 /* the controls breathe: Play follows the music directly, prev/next a few frames later (a ripple outwards);
    paused, Play keeps a slow breath of its own */
 const bpHist = [], bpLast = [-1, -1, -1];
