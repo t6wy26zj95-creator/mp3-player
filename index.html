@@ -412,7 +412,7 @@ html.light-min .player-wrapper::after{opacity:0}                    /* Settings 
 /* (web v0.41) the reflection line rides on a layer 3x the cover wide that slides by a transform (no repaint): it now
    follows the circling light and the tilt, also while the big player moves. --shx = how far it has slid, 0..1 */
 .g-streak b{position:absolute;left:0;top:0;width:300%;height:100%;mix-blend-mode:screen;will-change:transform;
-  transform:translateX(calc(var(--shx,.5) * -66.6667%));background:linear-gradient(112deg,rgba(255,255,255,0) 40%,rgba(255,255,255,calc(.13 * var(--gl,1) * (1 + var(--gt,0)))) 47%,rgba(255,255,255,.03) 50%,rgba(255,255,255,calc(.07 * var(--gl,1))) 53%,rgba(255,255,255,0) 57%)}
+  transform:translateX(calc(var(--shx,.5) * -66.6667%));background:linear-gradient(112deg,rgba(255,255,255,0) 36%,rgba(255,255,255,calc(.09 * var(--gl,1) * (1 + var(--gt,0)))) 46%,rgba(255,255,255,.03) 50%,rgba(255,255,255,calc(.05 * var(--gl,1))) 54%,rgba(255,255,255,0) 62%)}
 /* soft inner glow along the edge, brightest where the light hits, tinted with the artwork's colours */
 .g-glow .g-rot{background:conic-gradient(from 0deg,
     rgba(255,255,255,calc(.16 + .3 * var(--gi,.6))) 0deg,rgba(var(--lc,200,215,225),calc(.1 + .22 * var(--gi,.6))) 40deg,rgba(255,255,255,0) 95deg,rgba(255,255,255,0) 150deg,
@@ -425,6 +425,8 @@ html.light-min .player-wrapper::after{opacity:0}                    /* Settings 
    same centre, so the colour at every point is exactly what "conic-gradient(from <angle>)" gave): the compositor turns
    an already drawn layer, nothing is painted again, so the light keeps circling while the big player opens and closes */
 .g-rot{position:absolute;inset:-22%;transform:rotate(-40deg);will-change:transform}
+/* softer overall (web v0.42, Nick: "a bit softer"): the rim, the edge glow and the hotspot are toned down as whole layers */
+.g-rim{opacity:.68}.g-glow{opacity:.72}.g-spec{opacity:.8}
 .g-rim{box-sizing:border-box;padding:1px}
 .g-rim .g-rot{background:conic-gradient(from 0deg,
     rgba(255,255,255,calc(.5 + .45 * var(--gi,.6))) 0deg,rgba(var(--lc,200,215,225),calc(.3 + .3 * var(--gi,.6))) 32deg,rgba(255,255,255,.18) 80deg,rgba(255,255,255,.13) 145deg,
@@ -1354,7 +1356,7 @@ const TG = (() => { const w = window.Telegram && window.Telegram.WebApp; return 
 const tgAt = v => { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } };
 /* Bot library: inside Telegram the songs are the ones you sent the bot, listed and streamed by your server.
    In the browser / home-screen app nothing changes: songs come from the phone's file picker. */
-const APP_VERSION = "v0.41";
+const APP_VERSION = "v0.42";
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("set-ver");if(!v)return;v.textContent="MacawP3 "+APP_VERSION+" · web";
   // inside the native iPhone app (its hidden web player): 3 taps on this line switch back to the native player
   if(window.MACAW_APP&&window.MACAW_APP.native&&window.webkit&&window.webkit.messageHandlers.macaw){v.setAttribute("role","button");let n=0,t=0,x=0,y=0;v.addEventListener("pointerdown",e=>{x=e.clientX;y=e.clientY;});v.addEventListener("pointerup",e=>{if(Math.abs(e.clientX-x)>12||Math.abs(e.clientY-y)>12)return;const now=Date.now();n=now-t<600?n+1:1;t=now;if(n>=3){n=0;try{window.webkit.messageHandlers.macaw.postMessage({cmd:"native"});}catch(e){}}});}});                                        // shown while loading: tells which copy of the player is running
