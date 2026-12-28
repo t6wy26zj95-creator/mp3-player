@@ -387,7 +387,7 @@ html.light-min .player-wrapper::after{opacity:0}                    /* Settings 
 /* ===== glass cover =====
    The artwork and every glass layer sit in ONE clipped box (.art-clip), so they share exactly the same outline:
    nothing of the artwork can show outside the rim any more. Light is driven by JS on #player-main:
-   --la light direction (same one that turns the halo behind), --gx/--gy surface hotspot, --gi rim brightness,
+   the light direction (same one that turns the halo behind) turns .g-rot (see below), --gx/--gy surface hotspot, --gi rim brightness,
    --gt tilt boost (0 without tilt), --sh reflection streak, --rx/--ry edge refraction shift.
    It moves on its own all the time; tilt (when enabled) only adds to it. */
 .album-art{border:0;background:none;overflow:visible;
@@ -410,19 +410,23 @@ html.light-min .player-wrapper::after{opacity:0}                    /* Settings 
 /* a long glass reflection (with a thin second line) that glides across now and then */
 .g-streak{mix-blend-mode:screen;background:linear-gradient(112deg,rgba(255,255,255,0) 40%,rgba(255,255,255,calc(.13 * var(--gl,1) * (1 + var(--gt,0)))) 47%,rgba(255,255,255,.03) 50%,rgba(255,255,255,calc(.07 * var(--gl,1))) 53%,rgba(255,255,255,0) 57%) calc(var(--sh,.5) * 100%) 0/300% 100% no-repeat}
 /* soft inner glow along the edge, brightest where the light hits, tinted with the artwork's colours */
-.g-glow{background:conic-gradient(from var(--la,-40deg),
+.g-glow .g-rot{background:conic-gradient(from 0deg,
     rgba(255,255,255,calc(.16 + .3 * var(--gi,.6))) 0deg,rgba(var(--lc,200,215,225),calc(.1 + .22 * var(--gi,.6))) 40deg,rgba(255,255,255,0) 95deg,rgba(255,255,255,0) 150deg,
     rgba(var(--lc2,200,215,225),calc(.05 + .15 * var(--gi,.6))) 180deg,rgba(255,255,255,0) 210deg,rgba(255,255,255,0) 265deg,
-    rgba(var(--lc,200,215,225),calc(.1 + .22 * var(--gi,.6))) 320deg,rgba(255,255,255,calc(.16 + .3 * var(--gi,.6))) 360deg);
-  -webkit-mask-image:linear-gradient(90deg,#000,transparent 7px,transparent calc(100% - 7px),#000),linear-gradient(#000,transparent 7px,transparent calc(100% - 7px),#000);
+    rgba(var(--lc,200,215,225),calc(.1 + .22 * var(--gi,.6))) 320deg,rgba(255,255,255,calc(.16 + .3 * var(--gi,.6))) 360deg)}
+.g-glow{-webkit-mask-image:linear-gradient(90deg,#000,transparent 7px,transparent calc(100% - 7px),#000),linear-gradient(#000,transparent 7px,transparent calc(100% - 7px),#000);
           mask-image:linear-gradient(90deg,#000,transparent 7px,transparent calc(100% - 7px),#000),linear-gradient(#000,transparent 7px,transparent calc(100% - 7px),#000)}
 /* the crisp glass rim: runs the whole perimeter, catches the light on one side and a weaker bounce on the other */
-.g-rim{box-sizing:border-box;padding:1px;
-  background:conic-gradient(from var(--la,-40deg),
+/* (web v0.38) the light's direction turns these two by a transform of the .g-rot inside (a square ~1.44x the cover,
+   same centre, so the colour at every point is exactly what "conic-gradient(from <angle>)" gave): the compositor turns
+   an already drawn layer, nothing is painted again, so the light keeps circling while the big player opens and closes */
+.g-rot{position:absolute;inset:-22%;transform:rotate(-40deg);will-change:transform}
+.g-rim{box-sizing:border-box;padding:1px}
+.g-rim .g-rot{background:conic-gradient(from 0deg,
     rgba(255,255,255,calc(.5 + .45 * var(--gi,.6))) 0deg,rgba(var(--lc,200,215,225),calc(.3 + .3 * var(--gi,.6))) 32deg,rgba(255,255,255,.18) 80deg,rgba(255,255,255,.13) 145deg,
     rgba(var(--lc2,200,215,225),calc(.18 + .3 * var(--gi,.6))) 180deg,rgba(255,255,255,.13) 215deg,rgba(255,255,255,.18) 280deg,
-    rgba(var(--lc,200,215,225),calc(.3 + .3 * var(--gi,.6))) 328deg,rgba(255,255,255,calc(.5 + .45 * var(--gi,.6))) 360deg);
-  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+    rgba(var(--lc,200,215,225),calc(.3 + .3 * var(--gi,.6))) 328deg,rgba(255,255,255,calc(.5 + .45 * var(--gi,.6))) 360deg)}
+.g-rim{-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
           mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}
 
 /* ===== title spark =====
@@ -1163,7 +1167,7 @@ html.tb .toast{bottom:calc(max(env(safe-area-inset-bottom,0px),var(--tg-safe-are
     <div class="album-art" id="album-art-box" role="button" tabindex="0" aria-label="Open the big player"><div class="art-clip">
       <svg id="fallback-art" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
       <img id="track-art-img" style="display:none;">
-      <i class="g g-refr" aria-hidden="true"></i><i class="g g-shade" aria-hidden="true"></i><i class="g g-spec" aria-hidden="true"></i><i class="g g-streak" aria-hidden="true"></i><i class="g g-glow" aria-hidden="true"></i><i class="g g-rim" aria-hidden="true"></i>
+      <i class="g g-refr" aria-hidden="true"></i><i class="g g-shade" aria-hidden="true"></i><i class="g g-spec" aria-hidden="true"></i><i class="g g-streak" aria-hidden="true"></i><i class="g g-glow" aria-hidden="true"><b class="g-rot"></b></i><i class="g g-rim" aria-hidden="true"><b class="g-rot"></b></i>
     </div></div>
     <div class="track-text">
       <div class="title-box"><div class="track-title" id="track-title">Loading...</div><div class="track-title title-glint" id="title-glint" aria-hidden="true"></div></div>
@@ -1230,7 +1234,7 @@ html.tb .toast{bottom:calc(max(env(safe-area-inset-bottom,0px),var(--tg-safe-are
         <div class="xp-art" id="xp-art"><canvas class="art-bloom" id="xp-bloom" width="160" height="160"></canvas><canvas class="art-light" id="xp-light" width="128" height="128"></canvas><i class="xp-sh small" id="xp-sh0" aria-hidden="true"></i><i class="xp-sh big" id="xp-sh1" aria-hidden="true"></i><div class="xp-clip" id="xp-clip">
           <svg id="xp-fallback" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
           <img id="xp-art-img" alt="" style="display:none">
-          <i class="g g-refr" aria-hidden="true"></i><i class="g g-shade" aria-hidden="true"></i><i class="g g-spec" aria-hidden="true"></i><i class="g g-streak" aria-hidden="true"></i><i class="g g-glow" aria-hidden="true"></i><i class="g g-rim" aria-hidden="true"></i>
+          <i class="g g-refr" aria-hidden="true"></i><i class="g g-shade" aria-hidden="true"></i><i class="g g-spec" aria-hidden="true"></i><i class="g g-streak" aria-hidden="true"></i><i class="g g-glow" aria-hidden="true"><b class="g-rot"></b></i><i class="g g-rim" aria-hidden="true"><b class="g-rot"></b></i>
         </div></div>
       </div>
       <div class="xp-meta" id="xp-meta"><div class="xp-title" id="xp-title"></div><div class="xp-sub"><span class="xp-artist" id="xp-artist"></span><span id="xp-album"></span><span class="xp-fx" id="xp-fx"></span></div></div>
@@ -1346,7 +1350,7 @@ const TG = (() => { const w = window.Telegram && window.Telegram.WebApp; return 
 const tgAt = v => { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } };
 /* Bot library: inside Telegram the songs are the ones you sent the bot, listed and streamed by your server.
    In the browser / home-screen app nothing changes: songs come from the phone's file picker. */
-const APP_VERSION = "v0.38";
+const APP_VERSION = "v0.39";
 document.addEventListener("DOMContentLoaded",()=>{const v=document.getElementById("set-ver");if(!v)return;v.textContent="MacawP3 "+APP_VERSION+" · web";
   // inside the native iPhone app (its hidden web player): 3 taps on this line switch back to the native player
   if(window.MACAW_APP&&window.MACAW_APP.native&&window.webkit&&window.webkit.messageHandlers.macaw){v.setAttribute("role","button");let n=0,t=0,x=0,y=0;v.addEventListener("pointerdown",e=>{x=e.clientX;y=e.clientY;});v.addEventListener("pointerup",e=>{if(Math.abs(e.clientX-x)>12||Math.abs(e.clientY-y)>12)return;const now=Date.now();n=now-t<600?n+1:1;t=now;if(n>=3){n=0;try{window.webkit.messageHandlers.macaw.postMessage({cmd:"native"});}catch(e){}}});}});                                        // shown while loading: tells which copy of the player is running
@@ -1404,7 +1408,7 @@ if (tgStore && !store.get("tgMark")) (function () {
    glass edge is drawn at lower resolution with fewer samples. It switches back once things are smooth again for a
    while (unless it had to switch twice, then it stays light until the app is reopened). Settings > More > "Light
    effects" forces it on. Every loop that animates reports its frame times here through PERF.frame(). */
-const TILT = { x: 0, y: 0, apply() {}, redraw: null };                // the current (smoothed) tilt, -1..1; set by the tilt module
+const TILT = { x: 0, y: 0, wx: 0, wy: 0, apply() {}, redraw: null };                // the current (smoothed) tilt, -1..1; set by the tilt module
 const PERF = (() => {
   const phone = matchMedia("(pointer:coarse)").matches;
   /* Light mode is gone: full effects always, never switched down (not even while screen recording). The hooks stay as
@@ -1604,7 +1608,7 @@ function wallTone(src) {
    from the same numbers, so the two always line up. */
 TILT.ex = TILT.ey = 0; TILT.m = PERF.lite ? 0 : 1;                  // m: how much of the tilt the wallpaper follows (eases to 0 in light mode)
 TILT.apply = () => {
-  const x = +(TILT.x * TILT.m).toFixed(4), y = +(TILT.y * TILT.m).toFixed(4);
+  const x = +(TILT.wx * TILT.m).toFixed(4), y = +(TILT.wy * TILT.m).toFixed(4);   // the wallpaper's own copy: held while things move
   if (x === TILT.ex && y === TILT.ey) return;
   TILT.ex = x; TILT.ey = y;
   mainBg.style.transform = x || y ? `translate3d(${(x * -6).toFixed(2)}px,${(y * -6).toFixed(2)}px,0) scale(1.04)` : "";
@@ -5064,9 +5068,10 @@ XP = (() => {
     dropLooks();
     const m = st.m, s0 = m.aw / st.S;
     st.looks = true;
-    /* both covers get the same glass light now: it holds still while moving (see pulseLoop), so either end matches */
+    /* both covers get the same glass light now: its painted part holds still while moving (see pulseLoop), so either end matches */
     const [from, to] = st.expanded ? [art, pm] : [pm, art];
-    ["--la", "--gx", "--gy", "--gi", "--gt", "--sh", "--rx", "--ry"].forEach(k => { const v = from.style.getPropertyValue(k); if (v) pset(to, k, v); });
+    ["--gx", "--gy", "--gi", "--gt", "--sh", "--rx", "--ry"].forEach(k => { const v = from.style.getPropertyValue(k); if (v) pset(to, k, v); });
+    const rf = from.querySelectorAll(".g-rot"), rt = to.querySelectorAll(".g-rot"); rt.forEach((el, i) => { if (rf[i] && rf[i].style.transform) pset(el, "transform", rf[i].style.transform); });
     if (art.animate) {
       const kf = []; for (let i = 0, N = 48; i <= N; i++) kf.push({ transform: artPose(i / N), offset: i / N });
       try { st.an = art.animate(kf, { duration: 1000, fill: "both", easing: "linear" }); st.an.pause(); } catch (e) { st.an = null; }
@@ -6013,15 +6018,15 @@ let tiltAt = 0;                                                      // last tim
 (function () {
   if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
   const cl = v => Math.max(-1, Math.min(1, v)), pm = $("player-main");
-  let bB = null, bG = null, tx = 0, ty = 0, cx = 0, cy = 0, on = false, raf = 0, wx = 9, wy = 9, lastT = 0, pend = false, lastA = 0;
+  let bB = null, bG = null, tx = 0, ty = 0, cx = 0, cy = 0, on = false, raf = 0, wx = 9, wy = 9, cvx = 9, cvy = 9, lastT = 0, pend = false, lastA = 0;
   /* Tilt used to be written onto the page root (--tx/--ty), 60 times a second: every write made the browser restyle the
      whole page, which was the single biggest cause of the lag. Now it is written only where it is read (the cover's
      glow), the wallpaper is moved with a plain transform, and the glass edge is told directly. Changes smaller than
      ~0.1 degree (sensor noise, you can't see them) aren't written at all, so a phone lying still costs nothing. */
-  /* While a panel opens or closes, or the big player moves, the tilt holds still: each tilt step moves the wallpaper and
-     redraws the whole glass panel, and on an iPhone held in the hand (Telegram's motion sensor is always on) that ran
-     30 times a second right through every animation, competing with it. Afterwards the wallpaper and the cover light
-     glide to the new tilt over ~0.15 s instead of jumping there. A plain touch, tap or scroll no longer holds it
+  /* While a panel opens or closes, or the big player moves, the wallpaper's tilt holds still: each tilt step moves the
+     wallpaper and redraws the whole glass panel, and on an iPhone held in the hand (Telegram's motion sensor is always on) that ran
+     30 times a second right through every animation, competing with it. Afterwards the wallpaper glides to the new
+     tilt over ~0.15 s instead of jumping there. The covers keep following the tilt throughout (web v0.38). A plain touch, tap or scroll no longer holds it
      (web v0.38, Nick: the moment you touched anything, the tilt and the cover's light froze). */
   let held = false, heldEnd = -1e9;
   const wrapEl = document.querySelector(".player-wrapper");
@@ -6031,19 +6036,22 @@ let tiltAt = 0;                                                      // last tim
     const dms = lastT ? now - lastT : 16.7;
     raf = 0; const k = 1 - Math.pow(.9, Math.min(4, dms / 16.7)); lastT = now;   // same smoothing at 30, 60 or 120 fps
     cx += (tx - cx) * k; cy += (ty - cy) * k;
+    /* the covers follow the tilt all the time, also while the big player moves (web v0.38): their glow behind and the
+       light's direction are moved by the compositor (see pulseLoop), nothing is painted again for it */
+    if (Math.abs(cx - cvx) + Math.abs(cy - cvy) > .012) { cvx = cx; cvy = cy; tiltAt = now; TILT.x = cvx; TILT.y = cvy; }
     const h = tiltHeld(now);
     if (h !== held) { held = h; if (!h) heldEnd = now; }
-    if (held) { lastT = 0; clearTimeout(tick.t); tick.t = setTimeout(go, 80); return; }   // checked again shortly (no frame-by-frame loop while held)
-    if (Math.abs(cx - wx) + Math.abs(cy - wy) > .012) {
+    if (!held && Math.abs(cx - wx) + Math.abs(cy - wy) > .012) {     // the wallpaper and the glass panel: held (see above)
       const g = now - heldEnd < 600 ? 1 - Math.exp(-Math.min(50, dms) / 50) : 1;   // just after a hold: glide, don't jump
-      wx += (cx - wx) * g; wy += (cy - wy) * g; tiltAt = now; TILT.x = wx; TILT.y = wy;
-      pm.style.setProperty("--tx", wx.toFixed(3)); pm.style.setProperty("--ty", wy.toFixed(3));
+      wx += (cx - wx) * g; wy += (cy - wy) * g; TILT.wx = wx; TILT.wy = wy;
       pend = true;
     }
-    const moving = Math.abs(tx - cx) + Math.abs(ty - cy) > .012 || Math.abs(cx - wx) + Math.abs(cy - wy) > .012;
+    const moving = Math.abs(tx - cx) + Math.abs(ty - cy) > .012 || (!held && Math.abs(cx - wx) + Math.abs(cy - wy) > .012);
     /* the wallpaper and the glass edge move together, at the decorative frame rate: each move redraws the whole glass */
     if (pend && (!moving || now - lastA >= 1000 / PERF.decoFps - 4)) { pend = false; lastA = now; TILT.apply(); }
-    if (moving || pend) go(); else lastT = 0;
+    if (moving || pend) go();
+    else if (held && Math.abs(cx - wx) + Math.abs(cy - wy) > .012) { lastT = 0; clearTimeout(tick.t); tick.t = setTimeout(go, 80); }   // checked again shortly (no frame-by-frame loop while only the hold is left)
+    else lastT = 0;
   }
   const go = () => { if (!raf) raf = requestAnimationFrame(tick); };
   function ori(e) {
@@ -7231,26 +7239,26 @@ function pulseLoop(now) {
   breathe(now, dt, big, xpOn);
   energy += ((playing ? 1 : 0) - energy) * (1 - Math.exp(-dt / (playing ? .4 : 1.8)));   // one smooth "how alive" level: quick up, slow settle down
   if (!playing && energy < .005) energy = 0;
-  /* while the big player moves the glass light holds still (see below). Touching, tapping or scrolling no longer holds
-     it (web v0.38): it froze the cover's light the moment a finger came down. Its clock pauses with the hold, so it
-     carries on from where it stopped, never with a jump. */
+  /* The light circles the cover on its own all the time (a little livelier with the music), also while the big player
+     moves (web v0.38). Its direction reaches the screen only through transforms of layers already drawn (the halo
+     behind turns, the rim and the edge glow turn, the glow behind follows the tilt), so it costs the compositor, not
+     a repaint. The rest of the glass light (surface hotspot, streak, edge refraction, rim brightness) is painted into the
+     cover: that part holds still while the big player moves (repainting the cover every frame is what made opening and
+     closing stutter on an iPhone) and afterwards glides to where the light has got to over ~0.25 s, never a jump.
+     Touching, tapping or scrolling holds nothing. */
+  rimA = (rimA + (4 + energy * (5 + pulse * 14)) * dt) % 360; glassT += dt;
   const glassOn = !moving;
-  if (glassOn) { rimA = (rimA + (4 + energy * (5 + pulse * 14)) * dt) % 360; glassT += dt; }   // the light slowly orbits the cover on its own; a little livelier with the music
-  /* the light held still (big player moving, a touch): if the phone turned meanwhile, it glides to the new tilt over
-     ~0.25 s once it carries on instead of jumping there */
   if (!glassOn) glassHeld = true; else if (glassHeld) { glassHeld = false; glassResume = now; }
   const gk = now - glassResume < 600 ? 1 - Math.exp(-dt / .25) : 1;
-  if (glassOn) { gTx += (TILT.x - gTx) * gk; gTy += (TILT.y - gTy) * gk; }
-  const tx = TILT.x, ty = TILT.y, s = glassT;
+  if (glassOn) {
+    gTx += (TILT.x - gTx) * gk; gTy += (TILT.y - gTy) * gk;
+    hA += (((rimA - hA) % 360 + 540) % 360 - 180) * gk; hS += (glassT - hS) * gk;   // the painted light's own clock
+  }
+  const tx = TILT.x, ty = TILT.y, s = hS;
   tilt += (Math.min(1, Math.hypot(tx, ty)) - tilt) * (1 - Math.exp(-dt / .35));            // 0 without tilt: the glass then runs on its ambient motion alone
   /* the cover light goes to whichever cover is on screen: the small one, the big one, or both while it expands */
   const covers = []; if (pmOn && !big) covers.push(pEls.pm); if (xpOn) covers.push(pEls.xa);
-  /* while the big player moves, the covers' glass light (hotspot, rim, streak, edge band) holds still: each change to it
-     repaints the cover's glass layers, and on an iPhone that is what made opening and closing stutter. Both covers were
-     given the same light as the move began (XP freezes it), so the hand-over at either end is seamless; it carries on
-     from the next tick once the move ends. The glow behind (bitmaps, moved and faded by the GPU) stays live. */
-  if (xpOn) { const xa = pEls.xa, ps = pEls.pm.style; pset(xa, "--lk", ps.getPropertyValue("--lk") || "1");
-    pset(xa, "--tx", tx.toFixed(3)); pset(xa, "--ty", ty.toFixed(3)); }
+  if (xpOn) pset(pEls.xa, "--lk", pEls.pm.style.getPropertyValue("--lk") || "1");
   /* (speed, music playing) the cover's glass layers (edge glow, rim, hotspot, streak: gradients with masks, drawn by the
      phone's CPU at 3x) are drawn again every time their light changes. With music on, the light's brightness followed the
      music and changed on every frame, so they were redrawn 30 times a second, and at once everything else lagged. Now
@@ -7260,19 +7268,22 @@ function pulseLoop(now) {
      through the glow behind the cover, which the GPU moves and fades. */
   const glassStep = !PERF.phone || flare > .05 || !playing || now - (pulseLoop.gw || 0) >= 1000 / 15 - 3;
   if (glassStep) pulseLoop.gw = now;
+  if (!pEls.rot) pEls.rot = new Map([[pEls.pm, pEls.pm.querySelectorAll(".g-rot")], [pEls.xa, pEls.xa.querySelectorAll(".g-rot")]]);
   for (const pm of covers) {
     /* glass light: one direction shared by the halo behind, the rim, the edge glow and the surface hotspot */
-    const la = rimA + 50 + tx * 40 - ty * 12, th = la * Math.PI / 180, rr = 30 + 6 * Math.sin(s / 7.3);
-    /* the halo behind and the light canvas read these: set right on them, so a change doesn't restyle the whole row */
+    const la = rimA + 50 + tx * 40 - ty * 12;
+    /* the halo and glow behind (canvases) and the turning rim read these: set right on them, so a change doesn't
+       restyle the whole row */
     const lt = pm === pEls.pm ? pEls.lt : pEls.xlt;
     for (const el of lt) {
       pset(el, "--ang", (la - 50).toFixed(1) + "deg");
       pset(el, "--en", energy.toFixed(2)); pset(el, "--fl", flare.toFixed(2));
       pset(el, "--br", (.5 + .5 * Math.sin(now / 2600)).toFixed(2));
     }
+    pset(lt[0], "--tx", tx.toFixed(3)); pset(lt[0], "--ty", ty.toFixed(3));
+    const rot = "rotate(" + la.toFixed(1) + "deg)"; for (const el of pEls.rot.get(pm)) pset(el, "transform", rot);
     if (!glassOn || (pm === pEls.pm && !glassStep)) continue;
-    pset(pm, "--la", (rimA + 50 + gTx * 40 - gTy * 12).toFixed(1) + "deg");
-    const la2 = rimA + 50 + gTx * 40 - gTy * 12, th2 = la2 * Math.PI / 180;      // la with the gliding tilt
+    const la2 = hA + 50 + gTx * 40 - gTy * 12, th2 = la2 * Math.PI / 180, rr = 30 + 6 * Math.sin(s / 7.3);   // la on the painted light's clock, with the gliding tilt
     pset(pm, "--gx", (50 + rr * Math.sin(th2) - gTx * 12).toFixed(1) + "%"); pset(pm, "--gy", (50 - rr * Math.cos(th2) - gTy * 12).toFixed(1) + "%");
     pset(pm, "--gi", (Math.round(Math.min(1, .5 + energy * .12 + pulse * .14 + tilt * .35 + .06 * Math.sin(s / 3.1)) * 25) / 25).toFixed(2));
     pset(pm, "--gt", tilt.toFixed(2));
@@ -7285,7 +7296,7 @@ function pulseLoop(now) {
     pTimer = setTimeout(() => { pTimer = 0; if (!pRaf) pRaf = requestAnimationFrame(pulseLoop); }, 100);
   } else pRaf = requestAnimationFrame(pulseLoop);
 }
-let rimA = 0, energy = 0, tilt = 0, glassT = 0, glassHeld = false, glassResume = 0, gTx = 0, gTy = 0;
+let rimA = 0, hA = 0, hS = 0, energy = 0, tilt = 0, glassT = 0, glassHeld = false, glassResume = 0, gTx = 0, gTy = 0;
 /* the controls breathe: Play follows the music directly, prev/next a few frames later (a ripple outwards);
    paused, Play keeps a slow breath of its own */
 const bpHist = [], bpLast = [-1, -1, -1];
